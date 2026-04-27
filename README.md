@@ -54,13 +54,29 @@ During a visit to Ethiopia, I saw how widely used Telebirr is and how risky it c
 5. Set Telegram integration variables in `.env` if you want to use the real Telegram API:
    ```bash
    TELEGRAM_BOT_TOKEN=your_bot_token
+   TELEGRAM_BOT_USERNAME=Kahsuberhebot
    TELEGRAM_CHAT_ID=your_chat_id_or_user_id
    ```
    The prototype will simulate Telegram delivery if these are not provided.
 6. Start the app:
    ```bash
-   python app.py
+   ./venv/bin/python app.py
    ```
+   The terminal prints the URL (often `http://127.0.0.1:5000`). If you set `PORT` in `.env`, use that port instead.
+
+### Troubleshooting (“it doesn’t run”)
+
+- **`RuntimeError: FERNET_KEY must be set`**: Copy `.env.example` to `.env` and set a real Fernet key (44-character base64 string). Generate one:
+
+  ```bash
+  ./venv/bin/python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+  ```
+
+  Paste the output as `FERNET_KEY=...` in `.env`.
+
+- **`ModuleNotFoundError: No module named 'flask'`**: You are using the wrong Python. Use `./venv/bin/python app.py` after `pip install -r requirements.txt` inside the venv.
+
+- **Browser shows “cannot connect”**: Use the exact host and port from the terminal (`PORT` overrides the default).
 
 ## Database
 
@@ -68,11 +84,11 @@ The prototype now uses SQLite for persistent storage:
 - `telebirr.db` - Contains user accounts and OTP records
 - User passwords are hashed and salted
 - OTP codes are stored temporarily with expiration times
-- Device IDs are auto-generated for each user
+- Device IDs are stored after first login (browser-generated)
 
 ## Device ID Explanation
 
-The **Device ID** is automatically generated during signup and serves as the third authentication factor ("Something Your Device IS"). It ensures that:
+The **Device ID** is generated in the client (browser) and stored in `localStorage`. On first login, the backend saves it for that user and then enforces it on future logins/transactions. It serves as the third authentication factor ("Something Your Device IS") and ensures that:
 
 - JWT tokens are bound to a specific device
 - Even if credentials are stolen, tokens won't work on different devices
@@ -87,14 +103,14 @@ Currently simplified for prototype:
 
 ## Web Pages
 
-- `/` or `/signup` - User registration (auto-generates device ID)
+- `/` or `/signup` - User registration
 - `/login` - User login with 2FA
 - `/transaction` - Secure transaction page with additional OTP
 
 ## API Endpoints
 
 - `POST /api/signup` - Create new user account
-- `POST /api/request-otp` - Request OTP for login
+- `POST /api/request-otp` - After correct PIN: request login OTP (body: `username`, `password`, `device_id`)
 - `POST /api/auth-token` - Complete authentication (password + OTP)
 - `POST /api/request-transaction-otp` - Request OTP for transaction
 - `POST /api/secure-transaction` - Process secure transaction

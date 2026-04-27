@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Test script for Freethiobot integration with 3FA Telebirr system
+Test script for Telegram bot integration with 3FA Telebirr system
 """
 
 import os
@@ -13,7 +13,7 @@ from database import init_db, create_user, get_user, generate_telegram_link_toke
 load_dotenv()
 
 def test_telegram_integration():
-    print("🤖 Freethiobot Integration Test")
+    print("🤖 Telegram bot integration test")
     print("=" * 50)
 
     # Initialize database
@@ -42,7 +42,8 @@ def test_telegram_integration():
         print("\n2️⃣ Requesting OTP for login...")
         otp_request_data = {
             'username': 'telegram_test',
-            'device_id': 'test-device-123'
+            'device_id': 'test-device-123',
+            'password': 'testpass123',
         }
 
         response = client.post('/api/request-otp',
@@ -127,7 +128,8 @@ def test_telegram_integration():
         print("\n8️⃣ Testing OTP request with linked account...")
         otp_data = {
             'username': 'telegram_test',
-            'device_id': 'test-device-123'
+            'device_id': 'test-device-123',
+            'password': 'testpass123',
         }
         response = client.post('/api/request-otp',
                              data=json.dumps(otp_data),
@@ -144,7 +146,7 @@ def test_telegram_integration():
     print("\n🎉 All tests completed!")
     print("\n📱 To test with real Telegram:")
     print("1. Start the app: python3 app.py")
-    print("2. Visit: http://localhost:5001/telegram")
+    print("2. Visit: http://localhost:5000/telegram (or your PORT)")
     print("3. Generate a link and open it in Telegram")
     print("4. Send /start to your bot")
     print("5. Try requesting an OTP - it should arrive via Telegram!")

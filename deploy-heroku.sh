@@ -31,7 +31,7 @@ read -p "Enter FERNET_KEY: " fernet
 heroku config:set TELEGRAM_BOT_TOKEN="$token" -a "$app_name"
 heroku config:set JWT_SECRET="$jwt" -a "$app_name"
 heroku config:set FERNET_KEY="$fernet" -a "$app_name"
-heroku config:set TELEGRAM_BOT_USERNAME="Freethiobot" -a "$app_name"
+heroku config:set TELEGRAM_BOT_USERNAME="Kahsuberhebot" -a "$app_name"
 heroku config:set FLASK_ENV="production" -a "$app_name"
 
 # Deploy

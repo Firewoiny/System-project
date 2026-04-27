@@ -57,8 +57,8 @@ bash deploy-digitalocean.sh
 
 Before deploying, ensure you have:
 
-- [ ] Telegram bot created (@Freethiobot)
-- [ ] Bot token: `8358911658:AAGcV4mN7WG4GVhSMReaDZKyYCr_4RSMr5Q`
+- [ ] Telegram bot created (@Kahsuberhebot)
+- [ ] Bot token: set in `.env` / host secrets only (never commit the real value)
 - [ ] JWT_SECRET generated (use: `openssl rand -hex 32`)
 - [ ] FERNET_KEY generated (from `crypto_utils.py`)
 - [ ] Domain name (optional for Railway/Heroku, required for DigitalOcean)
@@ -83,8 +83,8 @@ Sign up with GitHub
 ### 3. Set Environment Variables
 In Railway Dashboard:
 ```
-TELEGRAM_BOT_TOKEN = 8358911658:AAGcV4mN7WG4GVhSMReaDZKyYCr_4RSMr5Q
-TELEGRAM_BOT_USERNAME = Freethiobot
+TELEGRAM_BOT_TOKEN = <paste from BotFather into .env only>
+TELEGRAM_BOT_USERNAME = Kahsuberhebot
 JWT_SECRET = (generate with: openssl rand -hex 32)
 FERNET_KEY = (your fernet key from .env)
 FLASK_ENV = production
@@ -324,7 +324,7 @@ For production:
 ```env
 # Required
 TELEGRAM_BOT_TOKEN=your_token
-TELEGRAM_BOT_USERNAME=Freethiobot
+TELEGRAM_BOT_USERNAME=Kahsuberhebot
 JWT_SECRET=strong_secret_32_chars
 FERNET_KEY=your_fernet_key
 FLASK_ENV=production
@@ -352,7 +352,7 @@ OTP_TTL=300
 Your Telebirr 3FA system is now:
 - ✅ Running in production
 - ✅ Using HTTPS/SSL
-- ✅ Connected to Freethiobot
+- ✅ Connected to @Kahsuberhebot
 - ✅ Receiving OTPs via Telegram
 - ✅ Secure with 3-factor authentication
 

@@ -45,7 +45,7 @@ read -p "Enter your domain (e.g., telebirr.com): " domain
 
 cat > .env << EOF
 TELEGRAM_BOT_TOKEN=$token
-TELEGRAM_BOT_USERNAME=Freethiobot
+TELEGRAM_BOT_USERNAME=Kahsuberhebot
 JWT_SECRET=$jwt
 FERNET_KEY=$fernet
 FLASK_ENV=production

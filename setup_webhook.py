@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Production webhook setup for Freethiobot
+Production webhook setup for Telegram bot (e.g. @Kahsuberhebot)
 Run this to set up webhooks for production deployment
 """
 
@@ -69,14 +69,14 @@ def remove_webhook():
         print(f"❌ Error removing webhook: {e}")
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Freethiobot Webhook Manager")
+    parser = argparse.ArgumentParser(description="Telegram Webhook Manager")
     parser.add_argument("--url", help="Webhook URL to register with Telegram")
     args = parser.parse_args()
 
     if args.url:
         setup_webhook(args.url)
     else:
-        print("🔧 Freethiobot Webhook Manager")
+        print("🔧 Telegram Webhook Manager")
         print("1. Setup webhook (production)")
         print("2. Remove webhook (development)")
 

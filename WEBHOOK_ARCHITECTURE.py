@@ -140,7 +140,7 @@ Your Server                                Telegram Servers
                              │
                 ┌────────────▼─────────────┐
                 │  Telegram Bot API        │
-                │  @Freethiobot            │
+                │  @Kahsuberhebot          │
                 │                          │
                 │  • /start → Link account │
                 │  • /otp → Get OTP        │
@@ -194,7 +194,7 @@ RESPONSE (from your server):
    [Generate Link Button]
 
 2. USER CLICKS:
-   Opens: https://t.me/Freethiobot?start=SECURE_TOKEN
+   Opens: https://t.me/Kahsuberhebot?start=SECURE_TOKEN
 
 3. TELEGRAM RECEIVES:
    User sends /start SECURE_TOKEN to bot

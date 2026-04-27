@@ -30,7 +30,7 @@ read -p "Enter FERNET_KEY: " fernet
 railway variables set TELEGRAM_BOT_TOKEN="$token"
 railway variables set JWT_SECRET="$jwt"
 railway variables set FERNET_KEY="$fernet"
-railway variables set TELEGRAM_BOT_USERNAME="Freethiobot"
+railway variables set TELEGRAM_BOT_USERNAME="Kahsuberhebot"
 railway variables set FLASK_ENV="production"
 
 # Deploy

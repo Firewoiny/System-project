@@ -5,10 +5,19 @@ from dotenv import load_dotenv
 from crypto_utils import (decrypt_data, encrypt_data, get_fernet_key,
                           hash_password, verify_password)
 from jwt_utils import create_jwt_token, decode_jwt_token
-from otp_utils import request_otp, verify_otp
+from otp_utils import request_otp
 from social_media import send_otp_to_telegram
 from telebirr_simulator import simulate_telebirr_payment
-from database import init_db, create_user, get_user, create_otp, get_otp, delete_otp, update_device_id
+from database import (
+    init_db,
+    create_user,
+    get_user,
+    create_otp,
+    get_otp,
+    delete_otp,
+    update_device_id,
+    update_password,
+)
 
 try:
     import requests
@@ -46,6 +55,11 @@ def signup_page():
 def login_page():
     return render_template('login.html')
 
+
+@app.route('/forgot-password', methods=['GET'])
+def forgot_password_page():
+    return render_template('forgot_password.html')
+
 @app.route('/transaction', methods=['GET'])
 def transaction_page():
     return render_template('transaction.html')
@@ -58,12 +72,15 @@ def telegram_page():
 def endpoint_signup():
     try:
         data = request.json or {}
-        username = data.get('username')
-        email = data.get('email')
-        password = data.get('password')
+        username = (data.get('username') or '').strip()
+        email = (data.get('email') or '').strip()
+        password = data.get('password') or ''
         
         if not username or not email or not password:
             return jsonify({'error': 'All fields are required'}), 400
+        if '@' not in email:
+            return jsonify({'error': 'Email must include @ (e.g. you@mail.com)'}), 400
+        email = email.lower()
         
         # For prototype, assign a default Telegram contact
         # In production, this would be linked through Telegram OAuth/bot
@@ -82,18 +99,97 @@ def endpoint_signup():
         print(f"Signup error: {e}")
         return jsonify({'error': 'Internal server error'}), 500
 
+
+FORGOT_PASSWORD_GENERIC = (
+    'If those details match an account, an OTP has been sent to the linked Telegram contact.'
+)
+
+
+def _otp_for_json_response(send_result: dict, otp: str):
+    """Return OTP for API JSON when Telegram did not deliver (demo or send failure)."""
+    if send_result.get('status') in ('simulated', 'error'):
+        return otp
+    return None
+
+
+@app.route('/api/forgot-password/request', methods=['POST'])
+def endpoint_forgot_password_request():
+    """Send a password-reset OTP after username + email verification (prototype)."""
+    try:
+        data = request.json or {}
+        username = (data.get('username') or '').strip()
+        email = (data.get('email') or '').strip().lower()
+        if not username or not email:
+            return jsonify({'error': 'username and email are required'}), 400
+
+        user = get_user(username)
+        if not user or (user.get('email') or '').lower() != email:
+            # Same response whether missing or mismatch (limits account enumeration).
+            return jsonify({'message': FORGOT_PASSWORD_GENERIC}), 200
+
+        otp = request_otp(username)
+        create_otp(user['id'], otp, int(time.time()) + OTP_TTL_SECONDS)
+        chat_id = user.get('telegram_chat_id') if user.get('telegram_linked') else None
+        body = f'Password reset — your Telebirr OTP is: {otp}'
+        send_result = send_otp_to_telegram(
+            user['telegram_contact'], otp, chat_id, message_body=body
+        )
+        payload = {
+            'message': FORGOT_PASSWORD_GENERIC,
+            'otp_send_result': send_result,
+            'otp': _otp_for_json_response(send_result, otp),
+        }
+        return jsonify(payload), 200
+    except Exception as e:
+        print(f"Forgot password request error: {e}")
+        return jsonify({'error': 'Internal server error'}), 500
+
+
+@app.route('/api/forgot-password/confirm', methods=['POST'])
+def endpoint_forgot_password_confirm():
+    """Verify OTP and set a new password."""
+    try:
+        data = request.json or {}
+        username = (data.get('username') or '').strip()
+        otp = (data.get('otp') or '').strip()
+        new_password = data.get('new_password') or ''
+        if not username or not otp or not new_password:
+            return jsonify({'error': 'username, otp and new_password are required'}), 400
+
+        user = get_user(username)
+        if not user:
+            return jsonify({'error': 'Invalid or expired reset session'}), 401
+
+        otp_record = get_otp(user['id'])
+        if not otp_record or otp_record['otp'] != otp or int(time.time()) > otp_record['expires_at']:
+            return jsonify({'error': 'OTP invalid or expired'}), 401
+
+        password_hash, password_salt = hash_password(new_password)
+        delete_otp(user['id'])
+        if not update_password(username, password_hash, password_salt):
+            return jsonify({'error': 'Could not update password'}), 500
+        return jsonify({'message': 'Password updated. You can log in with your new PIN.'}), 200
+    except Exception as e:
+        print(f"Forgot password confirm error: {e}")
+        return jsonify({'error': 'Internal server error'}), 500
+
+
 @app.route('/api/request-otp', methods=['POST'])
 def endpoint_request_otp():
     data = request.json or {}
     username = data.get('username')
     device_id = data.get('device_id')
-    if not username or not device_id:
-        return jsonify({'error': 'username and device_id required'}), 400
-    
+    password = data.get('password')
+    if not username or not device_id or not password:
+        return jsonify({'error': 'username, password and device_id required'}), 400
+
     user = get_user(username)
     if not user:
-        return jsonify({'error': 'invalid user'}), 401
-    
+        return jsonify({'error': 'invalid credentials'}), 401
+
+    if not verify_password(user['password_hash'], user['password_salt'], password):
+        return jsonify({'error': 'invalid credentials'}), 401
+
     # On first login, device_id will be None - set it now
     if user['device_id'] is None:
         update_device_id(username, device_id)
@@ -109,7 +205,7 @@ def endpoint_request_otp():
         'message': 'OTP process completed',
         'social_media_contact': user['telegram_contact'],
         'otp_send_result': send_result,
-        'otp': otp if send_result['status'] == 'simulated' else None
+        'otp': _otp_for_json_response(send_result, otp),
     }), 200
 
 @app.route('/api/verify-otp', methods=['POST'])
@@ -119,8 +215,16 @@ def endpoint_verify_otp():
     otp = data.get('otp')
     if not username or not otp:
         return jsonify({'error': 'username and otp required'}), 400
-    if not verify_otp(username, otp):
+
+    user = get_user(username)
+    if not user:
+        return jsonify({'error': 'invalid user'}), 401
+
+    otp_record = get_otp(user['id'])
+    if not otp_record or otp_record['otp'] != otp or int(time.time()) > otp_record['expires_at']:
         return jsonify({'error': 'OTP invalid or expired'}), 401
+
+    delete_otp(user['id'])
     return jsonify({'message': 'OTP verified'}), 200
 
 @app.route('/api/auth-token', methods=['POST'])
@@ -176,7 +280,7 @@ def endpoint_request_transaction_otp():
     return jsonify({
         'message': 'Transaction OTP sent to Telegram',
         'otp_send_result': send_result,
-        'otp': otp if send_result['status'] == 'simulated' else None
+        'otp': _otp_for_json_response(send_result, otp),
     }), 200
 
 @app.route('/api/secure-transaction', methods=['POST'])
@@ -275,7 +379,7 @@ def endpoint_generate_telegram_link():
             return jsonify({'error': 'failed to generate link token'}), 500
 
         # Create the Telegram bot link
-        telegram_bot_username = os.getenv('TELEGRAM_BOT_USERNAME', 'your_telebirr_bot')
+        telegram_bot_username = os.getenv('TELEGRAM_BOT_USERNAME', 'Kahsuberhebot')
         link = f'https://t.me/{telegram_bot_username}?start={link_token}'
 
         return jsonify({

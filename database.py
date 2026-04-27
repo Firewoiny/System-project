@@ -65,6 +65,9 @@ def get_user(username: str) -> Optional[Dict[str, Any]]:
     conn.close()
     
     if row:
+        # users columns (see init_db):
+        # 0:id, 1:username, 2:email, 3:password_hash, 4:password_salt, 5:telegram_contact,
+        # 6:telegram_chat_id, 7:telegram_linked, 8:telegram_link_token, 9:device_id, 10:created_at
         return {
             'id': row[0],
             'username': row[1],
@@ -72,11 +75,11 @@ def get_user(username: str) -> Optional[Dict[str, Any]]:
             'password_hash': row[3],
             'password_salt': row[4],
             'telegram_contact': row[5],
-            'device_id': row[6] if row[6] is not None else None,
-            'created_at': row[7],
-            'telegram_chat_id': row[8] if row[8] is not None else None,
-            'telegram_linked': bool(row[9]) if row[9] is not None else False,
-            'telegram_link_token': row[10] if row[10] is not None else None
+            'telegram_chat_id': row[6] if row[6] is not None else None,
+            'telegram_linked': bool(row[7]) if row[7] is not None else False,
+            'telegram_link_token': row[8] if row[8] is not None else None,
+            'device_id': row[9] if row[9] is not None else None,
+            'created_at': row[10]
         }
     return None
 
@@ -113,6 +116,23 @@ def delete_otp(user_id: int) -> None:
     cursor.execute('DELETE FROM otps WHERE user_id = ?', (user_id,))
     conn.commit()
     conn.close()
+def update_password(username: str, password_hash: str, password_salt: str) -> bool:
+    """Replace password hash and salt for an existing user."""
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        cursor.execute(
+            'UPDATE users SET password_hash = ?, password_salt = ? WHERE username = ?',
+            (password_hash, password_salt, username),
+        )
+        ok = cursor.rowcount > 0
+        conn.commit()
+        conn.close()
+        return ok
+    except Exception:
+        return False
+
+
 def update_device_id(username: str, device_id: str) -> bool:
     """Update device_id for a user."""
     try:

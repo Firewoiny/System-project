@@ -3,14 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Telebirr 3FA Login</title>
+    <title>Login — Telebirr 3FA</title>
     <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
     <div class="container">
         <div class="card">
             <div class="logo">📱 Telebirr 3FA</div>
-            <h1>Secure Login</h1>
+            <p class="subtitle">PIN verified first, then OTP (Telegram or on-screen demo)</p>
+            <h1>Secure login</h1>
             
             <div id="login-form">
                 <form onsubmit="handleLogin(event)">
@@ -21,15 +22,17 @@
                     <div class="form-group">
                         <label>Password (PIN)</label>
                         <input type="password" id="password" placeholder="SecurePin2026!" required>
+                        <p style="margin-top: 8px; font-size: 13px;"><a href="/forgot-password">Forgot password?</a></p>
                     </div>
                     <!-- Device ID is auto-detected and stored as hidden field -->
                     <input type="hidden" id="device_id">
-                    <button type="submit" class="btn-primary">Step 1: Verify Password</button>
+                    <button type="submit" class="btn-primary">Step 1: Check PIN &amp; send OTP</button>
                 </form>
             </div>
 
             <div id="otp-form" style="display: none;">
-                <p class="info">✓ Password verified. An OTP has been sent to your Telegram.</p>
+                <p class="info">✓ Next step: enter your one-time code. With a real Telegram bot linked, it arrives in Telegram; in <strong>demo mode</strong> the code appears below.</p>
+                <div id="otp-demo-box" style="display: none;" class="success-box" role="status"></div>
                 <form onsubmit="handleOtpVerification(event)">
                     <div class="form-group">
                         <label>OTP Code</label>
@@ -39,16 +42,21 @@
                 </form>
             </div>
 
-            <div id="success-message" style="display: none;">
-                <p class="success">✓ Authentication successful!</p>
-                <p>Redirecting to transaction page...</p>
+            <div id="success-message" style="display: none;" class="card-success">
+                <p class="success">✓ Signed in successfully</p>
+                <p>Opening secure transactions…</p>
             </div>
 
-            <p style="text-align: center; margin-top: 20px;">
-                Don't have an account? <a href="/signup">Sign up here</a>
-            </p>
+            <p class="inline-links">New here? <a href="/signup">Create an account</a></p>
 
             <div id="error-message" style="display: none;" class="error-box"></div>
+
+            <footer class="app-footer">
+                <nav>
+                    <a href="/signup">Sign up</a> · <a href="/forgot-password">Forgot password</a> · <a href="/telegram">Telegram</a>
+                </nav>
+                <p class="footer-note">Academic prototype — not for real money or production</p>
+            </footer>
         </div>
     </div>
 
@@ -73,7 +81,7 @@
                 const otpResponse = await fetch('/api/request-otp', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ username, device_id })
+                    body: JSON.stringify({ username, password, device_id })
                 });
                 const otpData = await otpResponse.json();
 
@@ -81,6 +89,13 @@
                     document.getElementById('login-form').style.display = 'none';
                     document.getElementById('otp-form').style.display = 'block';
                     document.getElementById('error-message').style.display = 'none';
+                    const demoBox = document.getElementById('otp-demo-box');
+                    if (otpData.otp != null && otpData.otp !== '') {
+                        demoBox.textContent = 'Your OTP is ' + otpData.otp + '. Shown on-screen when Telegram is not delivering (demo, missing token, or chat not linked). Fix: set TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID in .env, or link at /telegram.';
+                        demoBox.style.display = 'block';
+                    } else {
+                        demoBox.style.display = 'none';
+                    }
                     sessionStorage.setItem('username', username);
                     sessionStorage.setItem('password', password);
                     sessionStorage.setItem('device_id', device_id);

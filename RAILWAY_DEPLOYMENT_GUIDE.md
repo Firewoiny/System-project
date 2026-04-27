@@ -28,8 +28,8 @@ In Railway dashboard:
 1. Go to your project → "Variables"
 2. Add these:
    ```
-   TELEGRAM_BOT_TOKEN=8358911658:AAGcV4mN7WG4GVhSMReaDZKyYCr_4RSMr5Q
-   TELEGRAM_BOT_USERNAME=Freethiobot
+   TELEGRAM_BOT_TOKEN=your_token_from_botfather_never_commit_this
+   TELEGRAM_BOT_USERNAME=Kahsuberhebot
    FLASK_ENV=production
    ```
 
@@ -49,7 +49,7 @@ In Railway dashboard:
 ### Step 5: Test It Works! 🎉
 1. Visit: `https://your-app-name.railway.app/telegram`
 2. Click "Generate Link Code"
-3. Go to Telegram and message @Freethiobot with the code
+3. Go to Telegram and message @Kahsuberhebot with the code
 4. Your account links instantly!
 5. Request OTP - it arrives via Telegram in seconds
 

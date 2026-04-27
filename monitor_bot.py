@@ -19,7 +19,7 @@ def monitor_bot():
         print("❌ Bot token not found")
         return
 
-    print("🤖 Freethiobot Monitor")
+    print("🤖 Telegram bot monitor")
     print("=" * 50)
 
     # Check bot info

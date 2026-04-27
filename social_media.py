@@ -11,24 +11,54 @@ except ImportError:
 TELEGRAM_BOT_TOKEN = os.getenv('TELEGRAM_BOT_TOKEN')
 
 
-def send_otp_to_telegram(contact: str, otp: str, chat_id: Optional[str] = None) -> dict[str, str]:
+def _is_placeholder_signup_contact(contact: str) -> bool:
+    """Signup uses @{username}_telegram — not a valid Telegram chat target."""
+    c = (contact or '').strip().lower()
+    return bool(c) and c.endswith('_telegram')
+
+
+def _effective_telegram_chat_id(linked_chat_id: Optional[str], contact: str) -> Optional[str]:
+    """Pick a chat_id for sendMessage: linked account, then env fallback, else real @user if not placeholder."""
+    if linked_chat_id:
+        return str(linked_chat_id).strip()
+    env_id = (os.getenv('TELEGRAM_CHAT_ID') or '').strip()
+    if env_id:
+        return env_id
+    c = (contact or '').strip()
+    if c and not _is_placeholder_signup_contact(c):
+        return c
+    return None
+
+
+def send_otp_to_telegram(
+    contact: str,
+    otp: str,
+    chat_id: Optional[str] = None,
+    message_body: Optional[str] = None,
+) -> dict[str, str]:
     """Send or simulate sending an OTP via Telegram.
 
     If TELEGRAM_BOT_TOKEN is set, this function will attempt to call the Telegram Bot API.
-    Uses chat_id if available (for linked accounts), otherwise falls back to username.
+    Uses linked chat_id, then TELEGRAM_CHAT_ID from env, then a non-placeholder contact.
+    Signup placeholders like @user_telegram are never used as API chat_id.
     """
-    message = f'Your Telebirr OTP is: {otp}'
+    message = message_body if message_body else f'Your Telebirr OTP is: {otp}'
+
+    effective = _effective_telegram_chat_id(chat_id, contact)
 
     if TELEGRAM_BOT_TOKEN and requests:
+        if not effective:
+            return {
+                'status': 'simulated',
+                'message': (
+                    'No Telegram chat target: link your account at /telegram or set TELEGRAM_CHAT_ID in .env '
+                    '(numeric id from @userinfobot). OTP is shown in the app in demo mode.'
+                ),
+                'otp': otp,
+            }
         try:
             api_url = f'https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage'
-
-            # Use chat_id if available (linked account), otherwise use @username
-            if chat_id:
-                payload = {'chat_id': chat_id, 'text': message}
-            else:
-                payload = {'chat_id': contact, 'text': message}
-
+            payload = {'chat_id': effective, 'text': message}
             response = requests.post(api_url, json=payload, timeout=10)
             response.raise_for_status()
             return {'status': 'sent', 'message': 'OTP sent via Telegram', 'telegram_response': response.json()}
@@ -36,8 +66,14 @@ def send_otp_to_telegram(contact: str, otp: str, chat_id: Optional[str] = None) 
             logging.warning('Telegram send failed: %s', exc)
             return {'status': 'error', 'message': str(exc)}
 
-    # Simulation mode
-    if chat_id:
-        return {'status': 'simulated', 'message': f'OTP would be sent to linked Telegram account (chat_id: {chat_id})', 'otp': otp}
-    else:
-        return {'status': 'simulated', 'message': f'OTP would be sent to Telegram contact {contact}', 'otp': otp}
+    if effective:
+        return {
+            'status': 'simulated',
+            'message': f'OTP would be sent to Telegram chat_id {effective}',
+            'otp': otp,
+        }
+    return {
+        'status': 'simulated',
+        'message': f'OTP would be sent to placeholder contact {contact!r} (not a real Telegram user)',
+        'otp': otp,
+    }

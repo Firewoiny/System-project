@@ -3,14 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Telegram Integration - Telebirr 3FA</title>
+    <title>Telegram — Telebirr 3FA</title>
     <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
     <div class="container">
         <div class="card">
             <div class="logo">📱 Telebirr 3FA</div>
-            <h1>Telegram Integration</h1>
+            <p class="subtitle">Link <code>@Kahsuberhebot</code> so login and payment OTPs reach your Telegram</p>
+            <h1>Telegram</h1>
 
             <div id="link-status" class="status-section">
                 <h3>Current Status</h3>
@@ -23,10 +24,10 @@
                 <h3>Link Your Telegram Account</h3>
                 <p>To receive OTPs securely, link your Telegram account:</p>
                 <ol>
-                    <li>Click the "Generate Link" button below</li>
-                    <li>Copy the link and open it in Telegram</li>
-                    <li>Send <code>/start</code> to the bot</li>
-                    <li>Your account will be automatically linked</li>
+                    <li>Click <strong>Generate link</strong> below (you must be logged in).</li>
+                    <li>Open the link in Telegram — it starts a chat with <strong>@Kahsuberhebot</strong>.</li>
+                    <li>Send <code>/start</code> with the token; your web account links to that Telegram user.</li>
+                    <li>After linking, OTPs go to that chat instead of only on the website.</li>
                 </ol>
 
                 <button id="generate-link-btn" class="btn-primary" onclick="generateLink()">Generate Link</button>
@@ -43,21 +44,32 @@
                 <button class="btn-secondary" onclick="unlinkAccount()">Unlink Account</button>
             </div>
 
-            <div style="text-align: center; margin-top: 30px;">
-                <a href="/transaction" class="btn-secondary">Back to Transactions</a>
+            <div class="nav-actions" style="margin-top: 24px;">
+                <a href="/transaction" class="btn-secondary">Back to transactions</a>
             </div>
 
             <div id="error-message" style="display: none;" class="error-box"></div>
             <div id="success-message" style="display: none;" class="success-box"></div>
+
+            <footer class="app-footer">
+                <nav>
+                    <a href="/login">Login</a> · <a href="/signup">Sign up</a> · <a href="/forgot-password">Forgot password</a>
+                </nav>
+                <p class="footer-note">Academic prototype — not for real money or production</p>
+            </footer>
         </div>
     </div>
 
     <script>
         let currentUser = null;
 
+        function getSessionToken() {
+            return sessionStorage.getItem('authToken');
+        }
+
         async function loadStatus() {
             try {
-                const token = localStorage.getItem('auth_token');
+                const token = getSessionToken();
                 if (!token) {
                     window.location.href = '/login';
                     return;
@@ -97,7 +109,7 @@
 
         async function generateLink() {
             try {
-                const token = localStorage.getItem('auth_token');
+                const token = getSessionToken();
                 const response = await fetch('/api/telegram/generate-link', {
                     method: 'POST',
                     headers: { 'Authorization': `Bearer ${token}` }
@@ -133,7 +145,7 @@
             }
 
             try {
-                const token = localStorage.getItem('auth_token');
+                const token = getSessionToken();
                 const response = await fetch('/api/telegram/unlink', {
                     method: 'POST',
                     headers: { 'Authorization': `Bearer ${token}` }

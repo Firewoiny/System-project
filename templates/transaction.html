@@ -3,17 +3,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Telebirr Transaction</title>
+    <title>Transactions — Telebirr 3FA</title>
     <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-    <div class="container">
+    <div class="container container--wide">
         <div class="card">
-            <div class="logo">💳 Telebirr Transaction</div>
-            <h1>Send Money Securely</h1>
-            
-            <div style="text-align: center; margin-bottom: 20px;">
-                <a href="/telegram" class="btn-secondary" style="font-size: 14px; padding: 8px 16px;">🔗 Telegram Settings</a>
+            <div class="logo">💳 Telebirr 3FA</div>
+            <p class="subtitle">Simulated transfer · JWT + device check · second OTP to confirm</p>
+            <h1>Send money securely</h1>
+
+            <div class="nav-actions">
+                <a href="/telegram" class="btn-secondary">Telegram settings</a>
             </div>
 
             <div id="transaction-form">
@@ -21,22 +22,22 @@
                     <div class="form-group">
                         <label>Amount (ETB)</label>
                         <input type="number" id="amount" placeholder="150" min="1" max="50000" step="0.01" required>
-                        <small style="color: #666;">Maximum: 50,000 ETB per transaction</small>
+                        <small>Maximum: 50,000 ETB per transaction</small>
                     </div>
                     <div class="form-group">
                         <label>Recipient Phone/Account</label>
                         <input type="text" id="receiver" placeholder="+251911123456 or account@bank" required>
-                        <small style="color: #666;">Phone number or bank account</small>
+                        <small>Phone number or bank account</small>
                     </div>
                     <div class="form-group">
                         <label>Recipient Name</label>
                         <input type="text" id="recipient_name" placeholder="John Doe" required>
-                        <small style="color: #666;">Full name of the recipient</small>
+                        <small>Full name of the recipient</small>
                     </div>
                     <div class="form-group">
                         <label>Purpose/Description</label>
                         <input type="text" id="purpose" placeholder="Payment for services" maxlength="100">
-                        <small style="color: #666;">Optional transaction description</small>
+                        <small>Optional transaction description</small>
                     </div>
                     <div class="form-group">
                         <label>Transaction Type</label>
@@ -56,7 +57,8 @@
             </div>
 
             <div id="otp-verify-form" style="display: none;">
-                <p class="info">✓ Transaction OTP sent to your Telegram. Enter it to confirm.</p>
+                <p class="info">✓ Enter the transaction OTP. In demo mode it is shown below; with Telegram linked, check your chat with the bot.</p>
+                <div id="txn-otp-demo-box" style="display: none;" class="success-box" role="status"></div>
                 <form onsubmit="handleTransactionOtp(event)">
                     <div class="form-group">
                         <label>Transaction OTP</label>
@@ -69,16 +71,21 @@
             <div id="receipt" style="display: none;">
                 <h2>✓ Transaction Complete</h2>
                 <div class="receipt-details" id="receipt-content"></div>
-                <button onclick="window.location.href='/login'" class="btn-secondary">New Transaction</button>
+                <button type="button" onclick="window.location.reload()" class="btn-secondary">Another transaction</button>
             </div>
 
             <div id="error-message" style="display: none;" class="error-box"></div>
+
+            <footer class="app-footer">
+                <nav>
+                    <a href="/login">Logout (session)</a> · <a href="/telegram">Telegram</a> · <a href="/signup">New account</a>
+                </nav>
+                <p class="footer-note">Academic prototype — not for real money or production</p>
+            </footer>
         </div>
     </div>
 
     <script>
-        let transactionData = null;
-
         function checkAuth() {
             const token = sessionStorage.getItem('authToken');
             if (!token) {
@@ -110,7 +117,7 @@
             const fee = calculateFee(amount, transactionType);
             const totalAmount = amount + fee;
 
-            const transactionData = {
+            const payload = {
                 amount: amount,
                 receiver: receiver,
                 recipient_name: recipientName,
@@ -137,10 +144,17 @@
                 const otpData = await otpResponse.json();
 
                 if (otpResponse.ok) {
-                    window.transactionData = transactionData;
+                    window.transactionData = payload;
                     document.getElementById('transaction-form').style.display = 'none';
                     document.getElementById('otp-verify-form').style.display = 'block';
                     document.getElementById('error-message').style.display = 'none';
+                    const demoBox = document.getElementById('txn-otp-demo-box');
+                    if (otpData.otp != null && otpData.otp !== '') {
+                        demoBox.textContent = 'Your OTP is ' + otpData.otp + ' (shown here when Telegram is not delivering).';
+                        demoBox.style.display = 'block';
+                    } else {
+                        demoBox.style.display = 'none';
+                    }
                 } else {
                     showError(otpData.error || 'Failed to request transaction OTP');
                 }
@@ -168,7 +182,7 @@
                         device_id,
                         username,
                         transaction_otp: otp,
-                        transaction_payload: transactionData
+                        transaction_payload: window.transactionData
                     })
                 });
                 const result = await response.json();
