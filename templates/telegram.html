@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Telegram Integration - Telebirr 3FA</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <div class="logo">📱 Telebirr 3FA</div>
+            <h1>Telegram Integration</h1>
+
+            <div id="link-status" class="status-section">
+                <h3>Current Status</h3>
+                <div id="status-content">
+                    <p>Loading...</p>
+                </div>
+            </div>
+
+            <div id="link-section" style="display: none;">
+                <h3>Link Your Telegram Account</h3>
+                <p>To receive OTPs securely, link your Telegram account:</p>
+                <ol>
+                    <li>Click the "Generate Link" button below</li>
+                    <li>Copy the link and open it in Telegram</li>
+                    <li>Send <code>/start</code> to the bot</li>
+                    <li>Your account will be automatically linked</li>
+                </ol>
+
+                <button id="generate-link-btn" class="btn-primary" onclick="generateLink()">Generate Link</button>
+                <div id="link-display" style="display: none; margin-top: 20px;">
+                    <p><strong>Your personal link:</strong></p>
+                    <div class="link-box" id="telegram-link"></div>
+                    <button class="btn-secondary" onclick="copyLink()">Copy Link</button>
+                </div>
+            </div>
+
+            <div id="linked-section" style="display: none;">
+                <h3>✅ Telegram Account Linked</h3>
+                <p>Your Telegram account is successfully linked. You will receive OTPs via Telegram.</p>
+                <button class="btn-secondary" onclick="unlinkAccount()">Unlink Account</button>
+            </div>
+
+            <div style="text-align: center; margin-top: 30px;">
+                <a href="/transaction" class="btn-secondary">Back to Transactions</a>
+            </div>
+
+            <div id="error-message" style="display: none;" class="error-box"></div>
+            <div id="success-message" style="display: none;" class="success-box"></div>
+        </div>
+    </div>
+
+    <script>
+        let currentUser = null;
+
+        async function loadStatus() {
+            try {
+                const token = localStorage.getItem('auth_token');
+                if (!token) {
+                    window.location.href = '/login';
+                    return;
+                }
+
+                const response = await fetch('/api/telegram/status', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    currentUser = data.username;
+                    updateUI(data);
+                } else {
+                    showError('Failed to load status');
+                }
+            } catch (err) {
+                showError('Error loading status: ' + err.message);
+            }
+        }
+
+        function updateUI(data) {
+            const statusContent = document.getElementById('status-content');
+            const linkSection = document.getElementById('link-section');
+            const linkedSection = document.getElementById('linked-section');
+
+            if (data.telegram_linked) {
+                statusContent.innerHTML = '<p class="success">✅ Telegram account linked</p>';
+                linkSection.style.display = 'none';
+                linkedSection.style.display = 'block';
+            } else {
+                statusContent.innerHTML = '<p class="warning">⚠️ Telegram account not linked</p>';
+                linkSection.style.display = 'block';
+                linkedSection.style.display = 'none';
+            }
+        }
+
+        async function generateLink() {
+            try {
+                const token = localStorage.getItem('auth_token');
+                const response = await fetch('/api/telegram/generate-link', {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    document.getElementById('telegram-link').textContent = data.link;
+                    document.getElementById('link-display').style.display = 'block';
+                    document.getElementById('generate-link-btn').style.display = 'none';
+                    showSuccess('Link generated! Copy and open in Telegram.');
+                } else {
+                    const error = await response.json();
+                    showError(error.error || 'Failed to generate link');
+                }
+            } catch (err) {
+                showError('Error generating link: ' + err.message);
+            }
+        }
+
+        function copyLink() {
+            const linkText = document.getElementById('telegram-link').textContent;
+            navigator.clipboard.writeText(linkText).then(() => {
+                showSuccess('Link copied to clipboard!');
+            }).catch(() => {
+                showError('Failed to copy link');
+            });
+        }
+
+        async function unlinkAccount() {
+            if (!confirm('Are you sure you want to unlink your Telegram account? You will need to link it again to receive OTPs.')) {
+                return;
+            }
+
+            try {
+                const token = localStorage.getItem('auth_token');
+                const response = await fetch('/api/telegram/unlink', {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (response.ok) {
+                    showSuccess('Telegram account unlinked successfully');
+                    setTimeout(() => {
+                        loadStatus();
+                    }, 1000);
+                } else {
+                    const error = await response.json();
+                    showError(error.error || 'Failed to unlink account');
+                }
+            } catch (err) {
+                showError('Error unlinking account: ' + err.message);
+            }
+        }
+
+        function showError(message) {
+            const errorDiv = document.getElementById('error-message');
+            errorDiv.textContent = '✗ ' + message;
+            errorDiv.style.display = 'block';
+            document.getElementById('success-message').style.display = 'none';
+        }
+
+        function showSuccess(message) {
+            const successDiv = document.getElementById('success-message');
+            successDiv.textContent = '✓ ' + message;
+            successDiv.style.display = 'block';
+            document.getElementById('error-message').style.display = 'none';
+        }
+
+        // Load status on page load
+        document.addEventListener('DOMContentLoaded', loadStatus);
+    </script>
+</body>
+</html>

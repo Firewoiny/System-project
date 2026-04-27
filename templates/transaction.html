@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Telebirr Transaction</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <div class="logo">💳 Telebirr Transaction</div>
+            <h1>Send Money Securely</h1>
+            
+            <div style="text-align: center; margin-bottom: 20px;">
+                <a href="/telegram" class="btn-secondary" style="font-size: 14px; padding: 8px 16px;">🔗 Telegram Settings</a>
+            </div>
+
+            <div id="transaction-form">
+                <form onsubmit="handleTransaction(event)">
+                    <div class="form-group">
+                        <label>Amount (ETB)</label>
+                        <input type="number" id="amount" placeholder="150" min="1" max="50000" step="0.01" required>
+                        <small style="color: #666;">Maximum: 50,000 ETB per transaction</small>
+                    </div>
+                    <div class="form-group">
+                        <label>Recipient Phone/Account</label>
+                        <input type="text" id="receiver" placeholder="+251911123456 or account@bank" required>
+                        <small style="color: #666;">Phone number or bank account</small>
+                    </div>
+                    <div class="form-group">
+                        <label>Recipient Name</label>
+                        <input type="text" id="recipient_name" placeholder="John Doe" required>
+                        <small style="color: #666;">Full name of the recipient</small>
+                    </div>
+                    <div class="form-group">
+                        <label>Purpose/Description</label>
+                        <input type="text" id="purpose" placeholder="Payment for services" maxlength="100">
+                        <small style="color: #666;">Optional transaction description</small>
+                    </div>
+                    <div class="form-group">
+                        <label>Transaction Type</label>
+                        <select id="transaction_type" required>
+                            <option value="transfer">Money Transfer</option>
+                            <option value="payment">Bill Payment</option>
+                            <option value="merchant">Merchant Payment</option>
+                            <option value="airtime">Airtime Purchase</option>
+                        </select>
+                    </div>
+                    <div class="fee-display">
+                        <p><strong>Transaction Fee:</strong> <span id="fee-amount">2.50 ETB</span></p>
+                        <p><strong>Total Amount:</strong> <span id="total-amount">152.50 ETB</span></p>
+                    </div>
+                    <button type="submit" class="btn-primary">Send Money</button>
+                </form>
+            </div>
+
+            <div id="otp-verify-form" style="display: none;">
+                <p class="info">✓ Transaction OTP sent to your Telegram. Enter it to confirm.</p>
+                <form onsubmit="handleTransactionOtp(event)">
+                    <div class="form-group">
+                        <label>Transaction OTP</label>
+                        <input type="text" id="transaction_otp" placeholder="Enter 6-digit code" maxlength="6" required>
+                    </div>
+                    <button type="submit" class="btn-primary">Confirm Transaction</button>
+                </form>
+            </div>
+
+            <div id="receipt" style="display: none;">
+                <h2>✓ Transaction Complete</h2>
+                <div class="receipt-details" id="receipt-content"></div>
+                <button onclick="window.location.href='/login'" class="btn-secondary">New Transaction</button>
+            </div>
+
+            <div id="error-message" style="display: none;" class="error-box"></div>
+        </div>
+    </div>
+
+    <script>
+        let transactionData = null;
+
+        function checkAuth() {
+            const token = sessionStorage.getItem('authToken');
+            if (!token) {
+                window.location.href = '/login';
+                return false;
+            }
+            return true;
+        }
+
+        async function handleTransaction(event) {
+            event.preventDefault();
+            if (!checkAuth()) return;
+
+            const amount = parseFloat(document.getElementById('amount').value);
+            const receiver = document.getElementById('receiver').value;
+            const recipientName = document.getElementById('recipient_name').value;
+            const purpose = document.getElementById('purpose').value;
+            const transactionType = document.getElementById('transaction_type').value;
+            const username = sessionStorage.getItem('username');
+            const device_id = sessionStorage.getItem('device_id');
+
+            // Validate amount limits
+            if (amount > 50000) {
+                showError('Maximum transaction amount is 50,000 ETB');
+                return;
+            }
+
+            // Calculate fee based on transaction type
+            const fee = calculateFee(amount, transactionType);
+            const totalAmount = amount + fee;
+
+            const transactionData = {
+                amount: amount,
+                receiver: receiver,
+                recipient_name: recipientName,
+                purpose: purpose,
+                transaction_type: transactionType,
+                fee: fee,
+                total_amount: totalAmount,
+                invoice: `TXN-${Date.now()}` // Auto-generate invoice
+            };
+
+            try {
+                // Request transaction OTP
+                const otpResponse = await fetch('/api/request-transaction-otp', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        username,
+                        device_id,
+                        amount: totalAmount,
+                        receiver: `${recipientName} (${receiver})`,
+                        transaction_type: transactionType
+                    })
+                });
+                const otpData = await otpResponse.json();
+
+                if (otpResponse.ok) {
+                    window.transactionData = transactionData;
+                    document.getElementById('transaction-form').style.display = 'none';
+                    document.getElementById('otp-verify-form').style.display = 'block';
+                    document.getElementById('error-message').style.display = 'none';
+                } else {
+                    showError(otpData.error || 'Failed to request transaction OTP');
+                }
+            } catch (err) {
+                showError('Error: ' + err.message);
+            }
+        }
+
+        async function handleTransactionOtp(event) {
+            event.preventDefault();
+            if (!checkAuth()) return;
+
+            const otp = document.getElementById('transaction_otp').value;
+            const token = sessionStorage.getItem('authToken');
+            const device_id = sessionStorage.getItem('device_id');
+            const username = sessionStorage.getItem('username');
+
+            try {
+                // Verify transaction OTP and process payment
+                const response = await fetch('/api/secure-transaction', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        token,
+                        device_id,
+                        username,
+                        transaction_otp: otp,
+                        transaction_payload: transactionData
+                    })
+                });
+                const result = await response.json();
+
+                if (response.ok) {
+                    displayReceipt(result.telebirr_receipt);
+                } else {
+                    showError(result.error || 'Transaction failed');
+                }
+            } catch (err) {
+                showError('Error: ' + err.message);
+            }
+        }
+
+        function displayReceipt(receipt) {
+            document.getElementById('otp-verify-form').style.display = 'none';
+            document.getElementById('receipt').style.display = 'block';
+            
+            const transactionData = window.transactionData;
+            const receiptContent = `
+                <div class="receipt-header">
+                    <h3>✅ Transaction Successful</h3>
+                    <p class="transaction-id">ID: ${receipt.transaction_id}</p>
+                </div>
+                <div class="receipt-body">
+                    <div class="receipt-row">
+                        <span>Amount:</span>
+                        <span>${transactionData.amount.toFixed(2)} ETB</span>
+                    </div>
+                    <div class="receipt-row">
+                        <span>Transaction Fee:</span>
+                        <span>${transactionData.fee.toFixed(2)} ETB</span>
+                    </div>
+                    <div class="receipt-row total-row">
+                        <span><strong>Total Charged:</strong></span>
+                        <span><strong>${transactionData.total_amount.toFixed(2)} ETB</strong></span>
+                    </div>
+                    <hr>
+                    <div class="receipt-row">
+                        <span>Recipient:</span>
+                        <span>${transactionData.recipient_name}</span>
+                    </div>
+                    <div class="receipt-row">
+                        <span>Account/Phone:</span>
+                        <span>${transactionData.receiver}</span>
+                    </div>
+                    <div class="receipt-row">
+                        <span>Type:</span>
+                        <span>${transactionData.transaction_type}</span>
+                    </div>
+                    ${transactionData.purpose ? `<div class="receipt-row"><span>Purpose:</span><span>${transactionData.purpose}</span></div>` : ''}
+                    <div class="receipt-row">
+                        <span>Status:</span>
+                        <span class="status-success">${receipt.status}</span>
+                    </div>
+                    <div class="receipt-row">
+                        <span>Time:</span>
+                        <span>${new Date(receipt.timestamp).toLocaleString()}</span>
+                    </div>
+                </div>
+                <div class="receipt-footer">
+                    <p>Thank you for using Telebirr 3FA!</p>
+                    <small>Keep this receipt for your records</small>
+                </div>
+            `;
+            document.getElementById('receipt-content').innerHTML = receiptContent;
+        }
+
+        function calculateFee(amount, type) {
+            // Ethiopian banking fees (simplified)
+            switch(type) {
+                case 'transfer':
+                    return amount >= 1000 ? 5 : 2.5;
+                case 'payment':
+                    return Math.max(amount * 0.005, 1); // 0.5% min 1 ETB
+                case 'merchant':
+                    return Math.max(amount * 0.01, 2); // 1% min 2 ETB
+                case 'airtime':
+                    return 0; // Free airtime purchase
+                default:
+                    return 2.5;
+            }
+        }
+
+        function updateFee() {
+            const amount = parseFloat(document.getElementById('amount').value) || 0;
+            const type = document.getElementById('transaction_type').value;
+            const fee = calculateFee(amount, type);
+            const total = amount + fee;
+
+            document.getElementById('fee-amount').textContent = `${fee.toFixed(2)} ETB`;
+            document.getElementById('total-amount').textContent = `${total.toFixed(2)} ETB`;
+        }
+
+        // Add event listeners for real-time fee calculation
+        document.addEventListener('DOMContentLoaded', function() {
+            document.getElementById('amount').addEventListener('input', updateFee);
+            document.getElementById('transaction_type').addEventListener('change', updateFee);
+            updateFee(); // Initial calculation
+        });
+    </script>
+</body>
+</html>

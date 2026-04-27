@@ -1,0 +1,106 @@
+# SEC-PRJ-7F_25: Triple Factor Authentication for Social Media
+
+## Project Title
+Triple Factor Authentication for Social Media: Implementing OTP, Cryptotools, and JWT for Secure Telebirr Transactions
+
+## Student Details
+- Name: [Redacted]
+- Matricola: [Redacted]
+- Email: [Redacted]
+
+## Short Description
+This project designs a Triple Factor Authentication (3FA) system to secure mobile payments like Telebirr. The goal is to add a third security layer through social media OTPs and cryptographic tools, while using JWTs to tie transactions to an authorized device.
+
+## Motivation
+During a visit to Ethiopia, I saw how widely used Telebirr is and how risky it can be when only a phone and password protect an account. If an attacker steals the phone and knows the PIN, they can easily access funds. I want to demonstrate how a social media OTP and device-bound JWT can reduce this risk.
+
+## Step-by-Step Technical Implementation
+
+### Step 1: Something You Know
+- Users provide a PIN/password.
+- Passwords are hashed using PBKDF2 with SHA-256 so plain text passwords are never stored.
+- The prototype stores a password hash and salt for comparison during login.
+
+### Step 2: Something You Have
+- An OTP is generated and associated with the user.
+- The system simulates sending the OTP to the user’s linked social media channel (Telegram/WhatsApp).
+- This reduces risk from SIM swap attacks because the OTP is not delivered via SMS.
+
+### Step 3: Something Your Device IS
+- After password and OTP verification, a JWT is issued.
+- The JWT includes a `device_id` claim to bind the session to a specific device.
+- Each secure transaction verifies that the token’s `device_id` matches the current device.
+
+## Running the Prototype
+
+1. Create a virtual environment:
+   ```bash
+   python3 -m venv venv
+   source venv/bin/activate
+   ```
+2. Install dependencies:
+   ```bash
+   pip install -r requirements.txt
+   ```
+3. Copy `.env.example` to `.env` and set values:
+   ```bash
+   cp .env.example .env
+   ```
+4. Generate a valid Fernet key if needed:
+   ```python
+   from cryptography.fernet import Fernet
+   print(Fernet.generate_key().decode())
+   ```
+5. Set Telegram integration variables in `.env` if you want to use the real Telegram API:
+   ```bash
+   TELEGRAM_BOT_TOKEN=your_bot_token
+   TELEGRAM_CHAT_ID=your_chat_id_or_user_id
+   ```
+   The prototype will simulate Telegram delivery if these are not provided.
+6. Start the app:
+   ```bash
+   python app.py
+   ```
+
+## Database
+
+The prototype now uses SQLite for persistent storage:
+- `telebirr.db` - Contains user accounts and OTP records
+- User passwords are hashed and salted
+- OTP codes are stored temporarily with expiration times
+- Device IDs are auto-generated for each user
+
+## Device ID Explanation
+
+The **Device ID** is automatically generated during signup and serves as the third authentication factor ("Something Your Device IS"). It ensures that:
+
+- JWT tokens are bound to a specific device
+- Even if credentials are stolen, tokens won't work on different devices
+- Each device gets a unique identifier for security tracking
+
+## Telegram Integration
+
+Currently simplified for prototype:
+- Telegram contact is auto-assigned during signup (`@{username}_telegram`)
+- OTPs are sent via simulation or real Telegram API if configured
+- **Future enhancement**: Implement Telegram OAuth/bot linking for real user verification
+
+## Web Pages
+
+- `/` or `/signup` - User registration (auto-generates device ID)
+- `/login` - User login with 2FA
+- `/transaction` - Secure transaction page with additional OTP
+
+## API Endpoints
+
+- `POST /api/signup` - Create new user account
+- `POST /api/request-otp` - Request OTP for login
+- `POST /api/auth-token` - Complete authentication (password + OTP)
+- `POST /api/request-transaction-otp` - Request OTP for transaction
+- `POST /api/secure-transaction` - Process secure transaction
+
+## Notes
+- This is a prototype: use a secure database, a real OTP gateway, and proper secret management for production.
+- The Telebirr payment flow is simulated in this prototype via `telebirr_simulator.py`.
+- Telegram OTP delivery is also currently simulated unless you provide a valid Telegram bot token and chat ID.
+- Device binding with JWT adds a strong protection layer by ensuring the token only works on the authorized device.

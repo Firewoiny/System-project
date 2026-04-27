@@ -1,0 +1,353 @@
+import os
+import time
+from flask import Flask, jsonify, request, render_template
+from dotenv import load_dotenv
+from crypto_utils import (decrypt_data, encrypt_data, get_fernet_key,
+                          hash_password, verify_password)
+from jwt_utils import create_jwt_token, decode_jwt_token
+from otp_utils import request_otp, verify_otp
+from social_media import send_otp_to_telegram
+from telebirr_simulator import simulate_telebirr_payment
+from database import init_db, create_user, get_user, create_otp, get_otp, delete_otp, update_device_id
+
+try:
+    import requests
+except ImportError:
+    requests = None
+
+load_dotenv()
+
+app = Flask(__name__, template_folder='templates', static_folder='static')
+
+JWT_SECRET = os.getenv('JWT_SECRET', 'default-secret-please-change')
+FERNET_KEY = os.getenv('FERNET_KEY')
+if not FERNET_KEY:
+    raise RuntimeError('FERNET_KEY must be set in environment or .env file')
+FERNET_KEY_BYTES = get_fernet_key(FERNET_KEY)
+OTP_TTL_SECONDS = int(os.getenv('OTP_TTL', '300'))
+TELEGRAM_BOT_TOKEN = os.getenv('TELEGRAM_BOT_TOKEN')
+
+# Initialize database
+init_db()
+
+@app.route('/health', methods=['GET'])
+def health():
+    return jsonify({'status': 'ok', 'version': '3FA Telebirr prototype'}), 200
+
+@app.route('/', methods=['GET'])
+def index():
+    return render_template('signup.html')
+
+@app.route('/signup', methods=['GET'])
+def signup_page():
+    return render_template('signup.html')
+
+@app.route('/login', methods=['GET'])
+def login_page():
+    return render_template('login.html')
+
+@app.route('/transaction', methods=['GET'])
+def transaction_page():
+    return render_template('transaction.html')
+
+@app.route('/telegram', methods=['GET'])
+def telegram_page():
+    return render_template('telegram.html')
+
+@app.route('/api/signup', methods=['POST'])
+def endpoint_signup():
+    try:
+        data = request.json or {}
+        username = data.get('username')
+        email = data.get('email')
+        password = data.get('password')
+        
+        if not username or not email or not password:
+            return jsonify({'error': 'All fields are required'}), 400
+        
+        # For prototype, assign a default Telegram contact
+        # In production, this would be linked through Telegram OAuth/bot
+        telegram_contact = f"@{username}_telegram"  # Default placeholder
+        
+        # Device ID will be generated on first login
+        device_id = None  # Will be set during login
+        
+        password_hash, password_salt = hash_password(password)
+        
+        if create_user(username, email, password_hash, password_salt, telegram_contact, device_id):
+            return jsonify({'message': 'User created successfully', 'telegram_contact': telegram_contact}), 201
+        else:
+            return jsonify({'error': 'Username or email already exists'}), 409
+    except Exception as e:
+        print(f"Signup error: {e}")
+        return jsonify({'error': 'Internal server error'}), 500
+
+@app.route('/api/request-otp', methods=['POST'])
+def endpoint_request_otp():
+    data = request.json or {}
+    username = data.get('username')
+    device_id = data.get('device_id')
+    if not username or not device_id:
+        return jsonify({'error': 'username and device_id required'}), 400
+    
+    user = get_user(username)
+    if not user:
+        return jsonify({'error': 'invalid user'}), 401
+    
+    # On first login, device_id will be None - set it now
+    if user['device_id'] is None:
+        update_device_id(username, device_id)
+    # On subsequent logins, verify device_id matches
+    elif user['device_id'] != device_id:
+        return jsonify({'error': 'invalid device'}), 401
+
+    otp = request_otp(username)
+    create_otp(user['id'], otp, int(time.time()) + OTP_TTL_SECONDS)
+    chat_id = user.get('telegram_chat_id') if user.get('telegram_linked') else None
+    send_result = send_otp_to_telegram(user['telegram_contact'], otp, chat_id)
+    return jsonify({
+        'message': 'OTP process completed',
+        'social_media_contact': user['telegram_contact'],
+        'otp_send_result': send_result,
+        'otp': otp if send_result['status'] == 'simulated' else None
+    }), 200
+
+@app.route('/api/verify-otp', methods=['POST'])
+def endpoint_verify_otp():
+    data = request.json or {}
+    username = data.get('username')
+    otp = data.get('otp')
+    if not username or not otp:
+        return jsonify({'error': 'username and otp required'}), 400
+    if not verify_otp(username, otp):
+        return jsonify({'error': 'OTP invalid or expired'}), 401
+    return jsonify({'message': 'OTP verified'}), 200
+
+@app.route('/api/auth-token', methods=['POST'])
+def endpoint_auth_token():
+    data = request.json or {}
+    username = data.get('username')
+    password = data.get('password')
+    otp = data.get('otp')
+    device_id = data.get('device_id')
+    if not username or not password or not otp or not device_id:
+        return jsonify({'error': 'username, password, otp and device_id required'}), 400
+
+    user = get_user(username)
+    if not user:
+        return jsonify({'error': 'invalid user'}), 401
+    
+    # Verify password
+    if not verify_password(user['password_hash'], user['password_salt'], password):
+        return jsonify({'error': 'invalid credentials'}), 401
+    
+    # Verify device (on first login, device was already set in request-otp)
+    if user['device_id'] != device_id:
+        return jsonify({'error': 'invalid device'}), 401
+    
+    # Verify OTP
+    otp_record = get_otp(user['id'])
+    if not otp_record or otp_record['otp'] != otp or int(time.time()) > otp_record['expires_at']:
+        return jsonify({'error': 'OTP invalid or expired'}), 401
+    
+    delete_otp(user['id'])
+    token = create_jwt_token(username, device_id, JWT_SECRET)
+    return jsonify({'token': token}), 200
+
+@app.route('/api/request-transaction-otp', methods=['POST'])
+def endpoint_request_transaction_otp():
+    data = request.json or {}
+    username = data.get('username')
+    device_id = data.get('device_id')
+    amount = data.get('amount')
+    receiver = data.get('receiver')
+    if not username or not device_id:
+        return jsonify({'error': 'username and device_id required'}), 400
+    
+    user = get_user(username)
+    if not user or user['device_id'] != device_id:
+        return jsonify({'error': 'invalid user or device'}), 401
+
+    otp = request_otp(username)
+    transaction_msg = f'Confirm transaction: {amount} ETB to {receiver}'
+    create_otp(user['id'], otp, int(time.time()) + OTP_TTL_SECONDS)
+    chat_id = user.get('telegram_chat_id') if user.get('telegram_linked') else None
+    send_result = send_otp_to_telegram(user['telegram_contact'], f'{transaction_msg}. OTP: {otp}', chat_id)
+    return jsonify({
+        'message': 'Transaction OTP sent to Telegram',
+        'otp_send_result': send_result,
+        'otp': otp if send_result['status'] == 'simulated' else None
+    }), 200
+
+@app.route('/api/secure-transaction', methods=['POST'])
+def endpoint_secure_transaction():
+    data = request.json or {}
+    token = data.get('token')
+    device_id = data.get('device_id')
+    transaction_payload = data.get('transaction_payload')
+    transaction_otp = data.get('transaction_otp')
+    username = data.get('username')
+    
+    if not token or not device_id or not transaction_payload:
+        return jsonify({'error': 'token, device_id and transaction_payload required'}), 400
+    
+    if not transaction_otp:
+        return jsonify({'error': 'transaction_otp required'}), 400
+
+    if not username:
+        return jsonify({'error': 'username required'}), 400
+
+    try:
+        decoded = decode_jwt_token(token, JWT_SECRET)
+    except Exception as err:
+        return jsonify({'error': 'invalid token', 'details': str(err)}), 401
+
+    if decoded.get('device_id') != device_id:
+        return jsonify({'error': 'device mismatch detected'}), 401
+
+    user = get_user(username)
+    if not user:
+        return jsonify({'error': 'user not found'}), 401
+    
+    otp_record = get_otp(user['id'])
+    if not otp_record or otp_record['otp'] != transaction_otp or int(time.time()) > otp_record['expires_at']:
+        return jsonify({'error': 'Transaction OTP invalid or expired'}), 401
+    
+    delete_otp(user['id'])
+    telebirr_receipt = simulate_telebirr_payment(decoded['sub'], transaction_payload)
+    encrypted_transaction = encrypt_data(FERNET_KEY_BYTES, str(transaction_payload))
+    decrypted_transaction = decrypt_data(FERNET_KEY_BYTES, encrypted_transaction)
+
+    return jsonify({
+        'message': 'transaction completed securely',
+        'telebirr_receipt': telebirr_receipt,
+        'user': decoded['sub'],
+        'device_id': decoded['device_id'],
+        'encrypted_transaction': encrypted_transaction,
+        'decrypted_transaction': decrypted_transaction
+    }), 200
+
+@app.route('/api/telegram/status', methods=['GET'])
+def endpoint_telegram_status():
+    """Get Telegram linking status for authenticated user."""
+    try:
+        auth_header = request.headers.get('Authorization')
+        if not auth_header or not auth_header.startswith('Bearer '):
+            return jsonify({'error': 'missing or invalid token'}), 401
+
+        token = auth_header.split(' ')[1]
+        decoded = decode_jwt_token(token, JWT_SECRET)
+        if not decoded:
+            return jsonify({'error': 'invalid token'}), 401
+
+        user = get_user(decoded['sub'])
+        if not user:
+            return jsonify({'error': 'user not found'}), 404
+
+        from database import get_telegram_link_status
+        status = get_telegram_link_status(user['username'])
+
+        return jsonify({
+            'username': user['username'],
+            'telegram_linked': status['linked'],
+            'telegram_chat_id': status['chat_id']
+        }), 200
+    except Exception as e:
+        print(f"Telegram status error: {e}")
+        return jsonify({'error': 'internal server error'}), 500
+
+@app.route('/api/telegram/generate-link', methods=['POST'])
+def endpoint_generate_telegram_link():
+    """Generate a Telegram linking token for authenticated user."""
+    try:
+        auth_header = request.headers.get('Authorization')
+        if not auth_header or not auth_header.startswith('Bearer '):
+            return jsonify({'error': 'missing or invalid token'}), 401
+
+        token = auth_header.split(' ')[1]
+        decoded = decode_jwt_token(token, JWT_SECRET)
+        if not decoded:
+            return jsonify({'error': 'invalid token'}), 401
+
+        from database import generate_telegram_link_token
+        link_token = generate_telegram_link_token(decoded['sub'])
+        if not link_token:
+            return jsonify({'error': 'failed to generate link token'}), 500
+
+        # Create the Telegram bot link
+        telegram_bot_username = os.getenv('TELEGRAM_BOT_USERNAME', 'your_telebirr_bot')
+        link = f'https://t.me/{telegram_bot_username}?start={link_token}'
+
+        return jsonify({
+            'link': link,
+            'token': link_token
+        }), 200
+    except Exception as e:
+        print(f"Generate link error: {e}")
+        return jsonify({'error': 'internal server error'}), 500
+
+@app.route('/api/telegram/unlink', methods=['POST'])
+def endpoint_unlink_telegram():
+    """Unlink Telegram account for authenticated user."""
+    try:
+        auth_header = request.headers.get('Authorization')
+        if not auth_header or not auth_header.startswith('Bearer '):
+            return jsonify({'error': 'missing or invalid token'}), 401
+
+        token = auth_header.split(' ')[1]
+        decoded = decode_jwt_token(token, JWT_SECRET)
+        if not decoded:
+            return jsonify({'error': 'invalid token'}), 401
+
+        from database import unlink_telegram_account
+        success = unlink_telegram_account(decoded['sub'])
+        if success:
+            return jsonify({'message': 'Telegram account unlinked successfully'}), 200
+        else:
+            return jsonify({'error': 'failed to unlink account'}), 500
+    except Exception as e:
+        print(f"Unlink error: {e}")
+        return jsonify({'error': 'internal server error'}), 500
+
+@app.route('/api/telegram/webhook', methods=['POST'])
+def endpoint_telegram_webhook():
+    """Handle Telegram bot webhook for linking accounts."""
+    try:
+        data = request.json or {}
+        message = data.get('message', {})
+        chat_id = str(message.get('chat', {}).get('id'))
+        text = message.get('text', '')
+
+        if text.startswith('/start '):
+            link_token = text.split(' ')[1]
+            from database import link_telegram_account
+            username = link_telegram_account(link_token, chat_id)
+
+            if username:
+                # Send success message back to user
+                success_msg = f"✅ Your Telegram account has been successfully linked to Telebirr user: {username}\\n\\nYou will now receive OTPs via Telegram."
+                send_telegram_message(chat_id, success_msg)
+                return jsonify({'status': 'linked', 'username': username}), 200
+            else:
+                error_msg = "❌ Invalid or expired linking token. Please try generating a new link."
+                send_telegram_message(chat_id, error_msg)
+                return jsonify({'status': 'error', 'message': 'invalid token'}), 400
+
+        return jsonify({'status': 'ignored'}), 200
+    except Exception as e:
+        print(f"Webhook error: {e}")
+        return jsonify({'error': 'internal server error'}), 500
+
+def send_telegram_message(chat_id: str, message: str) -> None:
+    """Send a message via Telegram bot."""
+    if TELEGRAM_BOT_TOKEN and requests:
+        try:
+            api_url = f'https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage'
+            payload = {'chat_id': chat_id, 'text': message, 'parse_mode': 'Markdown'}
+            requests.post(api_url, json=payload, timeout=10)
+        except Exception as e:
+            print(f"Failed to send Telegram message: {e}")
+
+if __name__ == '__main__':
+    port = int(os.getenv('PORT', '5000'))
+    app.run(host='0.0.0.0', port=port, debug=False)

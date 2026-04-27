@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Telebirr 3FA Login</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <div class="logo">📱 Telebirr 3FA</div>
+            <h1>Secure Login</h1>
+            
+            <div id="login-form">
+                <form onsubmit="handleLogin(event)">
+                    <div class="form-group">
+                        <label>Username</label>
+                        <input type="text" id="username" placeholder="demo_user" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Password (PIN)</label>
+                        <input type="password" id="password" placeholder="SecurePin2026!" required>
+                    </div>
+                    <!-- Device ID is auto-detected and stored as hidden field -->
+                    <input type="hidden" id="device_id">
+                    <button type="submit" class="btn-primary">Step 1: Verify Password</button>
+                </form>
+            </div>
+
+            <div id="otp-form" style="display: none;">
+                <p class="info">✓ Password verified. An OTP has been sent to your Telegram.</p>
+                <form onsubmit="handleOtpVerification(event)">
+                    <div class="form-group">
+                        <label>OTP Code</label>
+                        <input type="text" id="otp" placeholder="Enter 6-digit code" maxlength="6" required>
+                    </div>
+                    <button type="submit" class="btn-primary">Step 2: Verify OTP</button>
+                </form>
+            </div>
+
+            <div id="success-message" style="display: none;">
+                <p class="success">✓ Authentication successful!</p>
+                <p>Redirecting to transaction page...</p>
+            </div>
+
+            <p style="text-align: center; margin-top: 20px;">
+                Don't have an account? <a href="/signup">Sign up here</a>
+            </p>
+
+            <div id="error-message" style="display: none;" class="error-box"></div>
+        </div>
+    </div>
+
+    <script>
+        let authToken = null;
+        let deviceId = null;
+
+        // Generate unique device ID
+        function generateDeviceId() {
+            return 'device_' + Math.random().toString(36).substr(2, 9) + '_' + Date.now();
+        }
+
+        async function handleLogin(event) {
+            event.preventDefault();
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            const device_id = document.getElementById('device_id').value;
+            deviceId = device_id;
+
+            try {
+                // Request OTP
+                const otpResponse = await fetch('/api/request-otp', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, device_id })
+                });
+                const otpData = await otpResponse.json();
+
+                if (otpResponse.ok) {
+                    document.getElementById('login-form').style.display = 'none';
+                    document.getElementById('otp-form').style.display = 'block';
+                    document.getElementById('error-message').style.display = 'none';
+                    sessionStorage.setItem('username', username);
+                    sessionStorage.setItem('password', password);
+                    sessionStorage.setItem('device_id', device_id);
+                    localStorage.setItem('device_id', device_id);
+                } else {
+                    showError(otpData.error || 'Failed to request OTP');
+                }
+            } catch (err) {
+                showError('Error: ' + err.message);
+            }
+        }
+
+        async function handleOtpVerification(event) {
+            event.preventDefault();
+            const otp = document.getElementById('otp').value;
+            const username = sessionStorage.getItem('username');
+            const password = sessionStorage.getItem('password');
+            const device_id = sessionStorage.getItem('device_id');
+
+            try {
+                // Complete authentication
+                const authResponse = await fetch('/api/auth-token', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, password, otp, device_id })
+                });
+                const authData = await authResponse.json();
+
+                if (authResponse.ok) {
+                    authToken = authData.token;
+                    sessionStorage.setItem('authToken', authToken);
+                    sessionStorage.setItem('username', username);
+                    sessionStorage.setItem('device_id', device_id);
+                    localStorage.setItem('device_id', device_id);
+                    
+                    document.getElementById('otp-form').style.display = 'none';
+                    document.getElementById('success-message').style.display = 'block';
+                    
+                    setTimeout(() => {
+                        window.location.href = '/transaction';
+                    }, 2000);
+                } else {
+                    showError(authData.error || 'OTP verification failed');
+                }
+            } catch (err) {
+                showError('Error: ' + err.message);
+            }
+        }
+
+        // Auto-detect/generate device ID on page load
+        document.addEventListener('DOMContentLoaded', function() {
+            let deviceId = localStorage.getItem('device_id');
+            
+            // If no device ID exists, generate one for this device
+            if (!deviceId) {
+                deviceId = generateDeviceId();
+                localStorage.setItem('device_id', deviceId);
+            }
+            
+            // Set the hidden field with the device ID
+            document.getElementById('device_id').value = deviceId;
+        });
+
+        function showError(message) {
+            const errorDiv = document.getElementById('error-message');
+            errorDiv.textContent = '✗ ' + message;
+            errorDiv.style.display = 'block';
+        }
+    </script>
+</body>
+</html>

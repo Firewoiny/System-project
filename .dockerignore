@@ -1,0 +1,24 @@
+# Production Deployment Configuration for Telebirr 3FA
+# Rename this to .dockerignore when using Docker
+
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+venv/
+env/
+.venv
+pip-log.txt
+pip-delete-this-directory.txt
+.DS_Store
+.git
+.gitignore
+.env
+*.db
+app.log
+telebirr.db
+test_*.py
+setup_webhook.py
+monitor_bot.py
+*.md

@@ -1,0 +1,188 @@
+import sqlite3
+import os
+from typing import Optional, Tuple, Dict, Any
+
+DB_PATH = os.path.join(os.path.dirname(__file__), 'telebirr.db')
+
+def init_db():
+    """Initialize the SQLite database and create tables."""
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    
+    # Create users table
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT UNIQUE NOT NULL,
+            email TEXT UNIQUE NOT NULL,
+            password_hash TEXT NOT NULL,
+            password_salt TEXT NOT NULL,
+            telegram_contact TEXT NOT NULL,
+            telegram_chat_id TEXT,
+            telegram_linked BOOLEAN DEFAULT FALSE,
+            telegram_link_token TEXT,
+            device_id TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    ''')
+    
+    # Create otps table
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS otps (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            otp TEXT NOT NULL,
+            expires_at INTEGER NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (user_id) REFERENCES users (id)
+        )
+    ''')
+    
+    conn.commit()
+    conn.close()
+
+def create_user(username: str, email: str, password_hash: str, password_salt: str, telegram_contact: str, device_id: Optional[str] = None) -> bool:
+    """Create a new user in the database."""
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        cursor.execute('''
+            INSERT INTO users (username, email, password_hash, password_salt, telegram_contact, device_id)
+            VALUES (?, ?, ?, ?, ?, ?)
+        ''', (username, email, password_hash, password_salt, telegram_contact, device_id))
+        conn.commit()
+        conn.close()
+        return True
+    except sqlite3.IntegrityError:
+        return False
+
+def get_user(username: str) -> Optional[Dict[str, Any]]:
+    """Get user by username."""
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute('SELECT * FROM users WHERE username = ?', (username,))
+    row = cursor.fetchone()
+    conn.close()
+    
+    if row:
+        return {
+            'id': row[0],
+            'username': row[1],
+            'email': row[2],
+            'password_hash': row[3],
+            'password_salt': row[4],
+            'telegram_contact': row[5],
+            'device_id': row[6] if row[6] is not None else None,
+            'created_at': row[7],
+            'telegram_chat_id': row[8] if row[8] is not None else None,
+            'telegram_linked': bool(row[9]) if row[9] is not None else False,
+            'telegram_link_token': row[10] if row[10] is not None else None
+        }
+    return None
+
+def create_otp(user_id: int, otp: str, expires_at: int) -> None:
+    """Store OTP in database."""
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute('INSERT INTO otps (user_id, otp, expires_at) VALUES (?, ?, ?)', (user_id, otp, expires_at))
+    conn.commit()
+    conn.close()
+
+def get_otp(user_id: int) -> Optional[Dict[str, Any]]:
+    """Get the latest OTP for a user."""
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute('SELECT * FROM otps WHERE user_id = ? ORDER BY created_at DESC LIMIT 1', (user_id,))
+    row = cursor.fetchone()
+    conn.close()
+    
+    if row:
+        return {
+            'id': row[0],
+            'user_id': row[1],
+            'otp': row[2],
+            'expires_at': row[3],
+            'created_at': row[4]
+        }
+    return None
+
+def delete_otp(user_id: int) -> None:
+    """Delete OTP for a user after verification."""
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute('DELETE FROM otps WHERE user_id = ?', (user_id,))
+    conn.commit()
+    conn.close()
+def update_device_id(username: str, device_id: str) -> bool:
+    """Update device_id for a user."""
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        cursor.execute('UPDATE users SET device_id = ? WHERE username = ?', (device_id, username))
+        conn.commit()
+        conn.close()
+        return True
+    except Exception:
+        return False
+
+def generate_telegram_link_token(username: str) -> Optional[str]:
+    """Generate a link token for Telegram integration."""
+    import secrets
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        token = secrets.token_urlsafe(32)
+        cursor.execute('UPDATE users SET telegram_link_token = ? WHERE username = ?', (token, username))
+        conn.commit()
+        conn.close()
+        return token
+    except Exception:
+        return None
+
+def link_telegram_account(token: str, chat_id: str) -> Optional[str]:
+    """Link Telegram account using token and return username if successful."""
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        cursor.execute('UPDATE users SET telegram_chat_id = ?, telegram_linked = TRUE, telegram_link_token = NULL WHERE telegram_link_token = ?', (chat_id, token))
+        if cursor.rowcount > 0:
+            # Get the username for the linked account
+            cursor.execute('SELECT username FROM users WHERE telegram_chat_id = ?', (chat_id,))
+            row = cursor.fetchone()
+            conn.commit()
+            conn.close()
+            return row[0] if row else None
+        conn.close()
+        return None
+    except Exception:
+        return None
+
+def get_telegram_link_status(username: str) -> Dict[str, Any]:
+    """Get Telegram linking status for a user."""
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        cursor.execute('SELECT telegram_linked, telegram_chat_id, telegram_link_token FROM users WHERE username = ?', (username,))
+        row = cursor.fetchone()
+        conn.close()
+        if row:
+            return {
+                'linked': bool(row[0]),
+                'chat_id': row[1],
+                'link_token': row[2]
+            }
+        return {'linked': False, 'chat_id': None, 'link_token': None}
+    except Exception:
+        return {'linked': False, 'chat_id': None, 'link_token': None}
+
+def unlink_telegram_account(username: str) -> bool:
+    """Unlink Telegram account for a user."""
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        cursor.execute('UPDATE users SET telegram_chat_id = NULL, telegram_linked = FALSE, telegram_link_token = NULL WHERE username = ?', (username,))
+        conn.commit()
+        conn.close()
+        return True
+    except Exception:
+        return False
