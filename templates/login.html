@@ -10,7 +10,7 @@
     <div class="container">
         <div class="card">
             <div class="logo">📱 Telebirr 3FA</div>
-            <p class="subtitle">PIN verified first, then OTP (Telegram or on-screen demo)</p>
+            <p class="subtitle">PIN verified first — OTP is sent to Telegram only (check your bot chat)</p>
             <h1>Secure login</h1>
             
             <div id="login-form">
@@ -31,8 +31,7 @@
             </div>
 
             <div id="otp-form" style="display: none;">
-                <p class="info">✓ Next step: enter your one-time code. With a real Telegram bot linked, it arrives in Telegram; in <strong>demo mode</strong> the code appears below.</p>
-                <div id="otp-demo-box" style="display: none;" class="success-box" role="status"></div>
+                <p class="info">✓ Open Telegram <strong>@Kahsuberhebot</strong> (or your linked chat) and enter the code we sent. It is <strong>not</strong> shown on this page.</p>
                 <form onsubmit="handleOtpVerification(event)">
                     <div class="form-group">
                         <label>OTP Code</label>
@@ -89,13 +88,6 @@
                     document.getElementById('login-form').style.display = 'none';
                     document.getElementById('otp-form').style.display = 'block';
                     document.getElementById('error-message').style.display = 'none';
-                    const demoBox = document.getElementById('otp-demo-box');
-                    if (otpData.otp != null && otpData.otp !== '') {
-                        demoBox.textContent = 'Your OTP is ' + otpData.otp + '. Shown on-screen when Telegram is not delivering (demo, missing token, or chat not linked). Fix: set TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID in .env, or link at /telegram.';
-                        demoBox.style.display = 'block';
-                    } else {
-                        demoBox.style.display = 'none';
-                    }
                     sessionStorage.setItem('username', username);
                     sessionStorage.setItem('password', password);
                     sessionStorage.setItem('device_id', device_id);

@@ -26,7 +26,7 @@ curl -sS -X POST http://127.0.0.1:5000/api/request-otp \
   -d '{"username":"demo_user","password":"SecurePin2026!","device_id":"device_telebirr_001"}'
 ```
 
-If Telegram is not configured, the JSON may include `"otp"` for demo use.
+The JSON **does not** include the OTP by default (Telegram only). For local API testing without Telegram, set `EXPOSE_OTP_IN_RESPONSE=1` in `.env` temporarily (never in production).
 
 ## 3. Get JWT (login OTP + password + device)
 

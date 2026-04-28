@@ -68,6 +68,8 @@ def health():
             if not chat_set else
             'Telegram env looks ready; restart app after changing .env.'
         ),
+        'otp_never_in_browser_default': True,
+        'expose_otp_in_api': _expose_otp_in_api(),
     }), 200
 
 @app.route('/', methods=['GET'])
@@ -136,11 +138,26 @@ FORGOT_PASSWORD_GENERIC = (
 )
 
 
-def _otp_for_json_response(send_result: dict, otp: str):
-    """Return OTP for API JSON when Telegram did not deliver (demo or send failure)."""
+def _expose_otp_in_api() -> bool:
+    """If false (default), OTP is never returned in JSON — only delivered via Telegram."""
+    return (os.getenv('EXPOSE_OTP_IN_RESPONSE') or '').strip().lower() in ('1', 'true', 'yes')
+
+
+def _otp_json_value(send_result: dict, otp: str):
+    """Optional dev-only: echo OTP in JSON when Telegram did not deliver."""
+    if not _expose_otp_in_api():
+        return None
     if send_result.get('status') in ('simulated', 'error'):
         return otp
     return None
+
+
+def _sanitize_send_result(send_result: dict) -> dict:
+    """Strip embedded otp from send_result unless explicitly allowed (for API responses)."""
+    out = dict(send_result)
+    if not _expose_otp_in_api():
+        out.pop('otp', None)
+    return out
 
 
 @app.route('/api/forgot-password/request', methods=['POST'])
@@ -179,9 +196,11 @@ def endpoint_forgot_password_request():
         )
         payload = {
             'message': FORGOT_PASSWORD_GENERIC,
-            'otp_send_result': send_result,
-            'otp': _otp_for_json_response(send_result, otp),
+            'otp_send_result': _sanitize_send_result(send_result),
         }
+        ov = _otp_json_value(send_result, otp)
+        if ov is not None:
+            payload['otp'] = ov
         return jsonify(payload), 200
     except Exception as e:
         print(f"Forgot password request error: {e}")
@@ -250,12 +269,15 @@ def endpoint_request_otp():
         chat_id,
         message_body=f'Telebirr 3FA login OTP for {username} (account phone {acct_phone}): {otp}',
     )
-    return jsonify({
+    body = {
         'message': 'OTP process completed',
         'social_media_contact': user['telegram_contact'],
-        'otp_send_result': send_result,
-        'otp': _otp_for_json_response(send_result, otp),
-    }), 200
+        'otp_send_result': _sanitize_send_result(send_result),
+    }
+    ov = _otp_json_value(send_result, otp)
+    if ov is not None:
+        body['otp'] = ov
+    return jsonify(body), 200
 
 @app.route('/api/verify-otp', methods=['POST'])
 def endpoint_verify_otp():
@@ -336,11 +358,14 @@ def endpoint_request_transaction_otp():
         chat_id,
         message_body=f'{transaction_msg}. Account {username} ({acct_phone}). OTP: {otp}',
     )
-    return jsonify({
+    body = {
         'message': 'Transaction OTP sent to Telegram',
-        'otp_send_result': send_result,
-        'otp': _otp_for_json_response(send_result, otp),
-    }), 200
+        'otp_send_result': _sanitize_send_result(send_result),
+    }
+    ov = _otp_json_value(send_result, otp)
+    if ov is not None:
+        body['otp'] = ov
+    return jsonify(body), 200
 
 @app.route('/api/secure-transaction', methods=['POST'])
 def endpoint_secure_transaction():

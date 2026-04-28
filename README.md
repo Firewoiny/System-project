@@ -133,4 +133,5 @@ Currently simplified for prototype:
 - This is a prototype: use a secure database, a real OTP gateway, and proper secret management for production.
 - The Telebirr payment flow is simulated in this prototype via `telebirr_simulator.py`.
 - Telegram OTP delivery is also currently simulated unless you provide a valid Telegram bot token and chat ID.
+- **OTP privacy:** By default the web UI and JSON APIs **do not** show the OTP (only Telegram delivery). For broken Telegram during local dev, set `EXPOSE_OTP_IN_RESPONSE=1` temporarily — never ship that in production.
 - Device binding with JWT adds a strong protection layer by ensuring the token only works on the authorized device.

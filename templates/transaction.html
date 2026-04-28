@@ -59,8 +59,7 @@
             </div>
 
             <div id="otp-verify-form" style="display: none;">
-                <p class="info">✓ Enter the transaction OTP. In demo mode it is shown below; with Telegram linked, check your chat with the bot.</p>
-                <div id="txn-otp-demo-box" style="display: none;" class="success-box" role="status"></div>
+                <p class="info">✓ Enter the transaction OTP from your Telegram bot chat — it is not displayed on this page.</p>
                 <form onsubmit="handleTransactionOtp(event)">
                     <div class="form-group">
                         <label>Transaction OTP</label>
@@ -150,13 +149,6 @@
                     document.getElementById('transaction-form').style.display = 'none';
                     document.getElementById('otp-verify-form').style.display = 'block';
                     document.getElementById('error-message').style.display = 'none';
-                    const demoBox = document.getElementById('txn-otp-demo-box');
-                    if (otpData.otp != null && otpData.otp !== '') {
-                        demoBox.textContent = 'Your OTP is ' + otpData.otp + ' (shown here when Telegram is not delivering).';
-                        demoBox.style.display = 'block';
-                    } else {
-                        demoBox.style.display = 'none';
-                    }
                 } else {
                     showError(otpData.error || 'Failed to request transaction OTP');
                 }

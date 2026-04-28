@@ -55,7 +55,7 @@ def send_otp_to_telegram(
                 'status': 'simulated',
                 'message': (
                     'No Telegram chat target: link your account at /telegram or set TELEGRAM_CHAT_ID in .env '
-                    '(numeric id from @userinfobot). OTP is shown in the app in demo mode.'
+                    '(numeric id from @userinfobot). OTP is not returned to the browser unless EXPOSE_OTP_IN_RESPONSE=1.'
                 ),
                 'otp': otp,
             }

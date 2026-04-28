@@ -7,7 +7,7 @@ import os
 import json
 from dotenv import load_dotenv
 from app import app
-from database import init_db, create_user, get_user, generate_telegram_link_token, link_telegram_account
+from database import init_db, create_user, get_user, get_otp, generate_telegram_link_token, link_telegram_account
 
 # Load environment variables
 load_dotenv()
@@ -53,11 +53,12 @@ def test_telegram_integration():
             otp_data = response.get_json()
             print("✅ OTP requested successfully")
             print(f"OTP send result: {otp_data['otp_send_result']['status']}")
-            # Get the OTP from the response (in simulation mode)
-            otp_code = otp_data['otp_send_result'].get('otp', '123456')  # Default for testing
+            # OTP is not in JSON by default — read from DB (same code user gets via Telegram)
+            u = get_user('telegram_test')
+            row = get_otp(u['id']) if u else None
+            otp_code = row['otp'] if row else '123456'
         else:
             print(f"❌ OTP request failed: {response.get_json()}")
-            # Try to continue anyway for testing
             otp_code = '123456'
 
         # Test 3: Now login with OTP
@@ -138,8 +139,6 @@ def test_telegram_integration():
             otp_result = response.get_json()
             print("✅ OTP request successful")
             print(f"OTP send result: {otp_result['otp_send_result']['status']}")
-            if 'otp' in otp_result['otp_send_result']:
-                print(f"OTP: {otp_result['otp_send_result']['otp']}")
         else:
             print(f"❌ OTP request failed: {response.get_json()}")
 
