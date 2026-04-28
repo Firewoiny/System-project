@@ -101,6 +101,20 @@ body {
     background: #fafbfc;
 }
 
+.admin-meta {
+    margin-bottom: 20px;
+}
+
+.status-ok {
+    color: #2f9e44;
+    font-weight: 600;
+}
+
+.status-warn {
+    color: #e03131;
+    font-weight: 600;
+}
+
 .card {
     background: #fff;
     border-radius: 16px;

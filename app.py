@@ -27,6 +27,8 @@ from database import (
     record_transaction,
     list_transaction_history,
     list_users_admin,
+    count_users_total,
+    count_transactions_total,
     link_telegram_for_user,
 )
 
@@ -158,6 +160,19 @@ def _sanitize_send_result(send_result: dict) -> dict:
     if not _expose_otp_in_api():
         out.pop('otp', None)
     return out
+
+
+def _admin_system_snapshot() -> dict:
+    """Non-secret flags for admin dashboard (Telegram + OTP policy)."""
+    tok = bool((os.getenv('TELEGRAM_BOT_TOKEN') or '').strip())
+    chat_env = bool((os.getenv('TELEGRAM_CHAT_ID') or '').strip())
+    return {
+        'telegram_bot_token_configured': tok,
+        'telegram_chat_id_env_set': chat_env,
+        'telegram_bot_username': os.getenv('TELEGRAM_BOT_USERNAME', 'Kahsuberhebot'),
+        'expose_otp_in_api': _expose_otp_in_api(),
+        'otp_policy': 'telegram_only_no_browser' if not _expose_otp_in_api() else 'dev_json_fallback_enabled',
+    }
 
 
 @app.route('/api/forgot-password/request', methods=['POST'])
@@ -625,6 +640,11 @@ def endpoint_admin_overview():
     return jsonify({
         'transactions': list_transaction_history(300),
         'users': list_users_admin(500),
+        'totals': {
+            'users': count_users_total(),
+            'transactions': count_transactions_total(),
+        },
+        'system': _admin_system_snapshot(),
     }), 200
 
 

@@ -10,8 +10,8 @@
     <div class="container container--wide">
         <div class="card">
             <div class="logo">🛡️ Admin</div>
-            <p class="subtitle">Transaction history and registered users (prototype audit)</p>
-            <h1>Operations</h1>
+            <p class="subtitle">Audit: totals · Telegram/OTP policy · user phones · transaction history</p>
+            <h1>Dashboard</h1>
 
             <div id="login-panel">
                 <p class="info">Set <code>ADMIN_PASSWORD</code> in <code>.env</code>, restart the app, then sign in below.</p>
@@ -29,6 +29,11 @@
                     <button type="button" class="btn-secondary" onclick="refreshOverview()">Refresh</button>
                     <button type="button" class="btn-secondary" onclick="adminLogout()">Log out</button>
                 </p>
+
+                <div id="admin-meta" class="admin-meta">
+                    <div class="account-strip" id="system-status" role="status"></div>
+                    <p class="footer-note" id="stats-line"></p>
+                </div>
 
                 <h2 class="admin-section-title">Recent transactions</h2>
                 <div class="table-wrap">
@@ -59,6 +64,7 @@
                                 <th>Email</th>
                                 <th>Phone</th>
                                 <th>Telegram</th>
+                                <th>TG chat (tail)</th>
                                 <th>Joined</th>
                             </tr>
                         </thead>
@@ -71,7 +77,7 @@
 
             <footer class="app-footer">
                 <nav>
-                    <a href="/">Home</a> · <a href="/login">Login</a> · <a href="/transaction">Transactions</a>
+                    <a href="/">Home</a> · <a href="/login">Login</a> · <a href="/signup">Sign up</a> · <a href="/transaction">Transactions</a> · <a href="/telegram">Telegram</a>
                 </nav>
                 <p class="footer-note">Do not expose this page on the public internet without proper access control.</p>
             </footer>
@@ -125,6 +131,16 @@
                 }
                 const txns = data.transactions || [];
                 const users = data.users || [];
+                const totals = data.totals || {};
+                const sys = data.system || {};
+                document.getElementById('stats-line').textContent =
+                    'Database totals: ' + (totals.users ?? '—') + ' users · ' + (totals.transactions ?? '—') +
+                    ' transactions · Tables below show the latest 500 users / 300 txns.';
+                document.getElementById('system-status').innerHTML =
+                    '<strong>Runtime</strong> · Bot token in .env: ' + flag(sys.telegram_bot_token_configured) +
+                    ' · TELEGRAM_CHAT_ID fallback: ' + flag(sys.telegram_chat_id_env_set) +
+                    ' · OTP privacy: <strong>' + (sys.expose_otp_in_api ? 'DEV (OTP may appear in JSON)' : 'Telegram only (no OTP in browser/API)') + '</strong>' +
+                    ' · Bot @' + esc(sys.telegram_bot_username || 'Kahsuberhebot');
                 const tb = document.getElementById('txn-body');
                 tb.innerHTML = '';
                 document.getElementById('txn-empty').style.display = txns.length ? 'none' : 'block';
@@ -150,7 +166,8 @@
                         '<td>' + esc(u.username) + '</td>' +
                         '<td>' + esc(u.email) + '</td>' +
                         '<td class="mono">' + esc(u.phone || '') + '</td>' +
-                        '<td>' + (u.telegram_linked ? 'linked' : '—') + '</td>' +
+                        '<td>' + (u.telegram_linked ? 'yes' : 'no') + '</td>' +
+                        '<td class="mono">' + tgTail(u.telegram_chat_id) + '</td>' +
                         '<td>' + esc(u.created_at) + '</td>';
                     ub.appendChild(tr);
                 }
@@ -163,6 +180,16 @@
             if (n == null || n === '') return '—';
             const x = Number(n);
             return isNaN(x) ? '—' : x.toFixed(2) + ' ETB';
+        }
+
+        function flag(ok) {
+            return ok ? '<span class="status-ok">yes</span>' : '<span class="status-warn">no</span>';
+        }
+
+        function tgTail(id) {
+            if (id == null || id === '') return '—';
+            const s = String(id);
+            return s.length <= 4 ? '…' + s : '…' + s.slice(-4);
         }
 
         function esc(s) {

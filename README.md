@@ -86,13 +86,14 @@ During a visit to Ethiopia, I saw how widely used Telebirr is and how risky it c
 | Login | Step 1 sends OTP only after correct PIN (`/api/request-otp` includes `password`) |
 | Telegram OTP | `TELEGRAM_BOT_TOKEN` + either link at `/telegram`, paste chat id from @userinfobot, or `TELEGRAM_CHAT_ID` in `.env` |
 | Forgot password | Same `username`, `email`, and `phone` as signup |
-| Transactions | After JWT login, transaction OTP then `/api/secure-transaction` (history in **`/admin`** if `ADMIN_PASSWORD` is set) |
+| Transactions | After JWT login, transaction OTP then `/api/secure-transaction` (rows stored for **`/admin`**) |
+| Admin | **`ADMIN_PASSWORD`** in `.env` → `/admin` shows totals, Telegram/OTP policy, users, transaction history |
 | Demo API paths | All JSON APIs are under **`/api/...`** (see `demo_flow.md`) |
 
 ## Database
 
 The prototype now uses SQLite for persistent storage:
-- `telebirr.db` - Contains user accounts and OTP records
+- `telebirr.db` - Contains user accounts, OTP records, and **`transactions`** (completed transfers for admin history)
 - User passwords are hashed and salted
 - OTP codes are stored temporarily with expiration times
 - Device IDs are stored after first login (browser-generated)
@@ -117,7 +118,7 @@ Currently simplified for prototype:
 - `/` or `/signup` - User registration
 - `/login` - User login with 2FA
 - `/transaction` - Secure transaction page with additional OTP
-- `/admin` - Admin audit: user list and **completed transaction history** (set `ADMIN_PASSWORD` in `.env`, restart)
+- `/admin` - Admin audit: **DB totals**, **Telegram/OTP policy flags**, user list (email/phone/Telegram), **completed transaction history** (set `ADMIN_PASSWORD` in `.env`, restart)
 
 ## API Endpoints
 
@@ -127,7 +128,7 @@ Currently simplified for prototype:
 - `POST /api/request-transaction-otp` - Request OTP for transaction
 - `POST /api/secure-transaction` - Process secure transaction
 - `POST /api/telegram/link-chat-id` - Link Telegram using numeric `chat_id` from @userinfobot (requires JWT)
-- `POST /api/admin/login` / `POST /api/admin/logout` / `GET /api/admin/overview` - Admin session and history (requires `ADMIN_PASSWORD`)
+- `POST /api/admin/login` / `POST /api/admin/logout` / `GET /api/admin/overview` - Admin session; overview includes `totals`, `system` (Telegram/OTP flags), `users`, `transactions` (requires `ADMIN_PASSWORD`)
 
 ## Notes
 - This is a prototype: use a secure database, a real OTP gateway, and proper secret management for production.

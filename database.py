@@ -281,13 +281,37 @@ def list_transaction_history(limit: int = 200) -> List[Dict[str, Any]]:
     return rows
 
 
+def count_users_total() -> int:
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        cursor.execute('SELECT COUNT(*) FROM users')
+        n = int(cursor.fetchone()[0])
+        conn.close()
+        return n
+    except Exception:
+        return 0
+
+
+def count_transactions_total() -> int:
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        cursor.execute('SELECT COUNT(*) FROM transactions')
+        n = int(cursor.fetchone()[0])
+        conn.close()
+        return n
+    except Exception:
+        return 0
+
+
 def list_users_admin(limit: int = 500) -> List[Dict[str, Any]]:
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     cursor = conn.cursor()
     cursor.execute(
         '''
-        SELECT id, username, email, phone, telegram_linked, device_id, created_at
+        SELECT id, username, email, phone, telegram_linked, telegram_chat_id, device_id, created_at
         FROM users
         ORDER BY id DESC
         LIMIT ?
@@ -298,6 +322,7 @@ def list_users_admin(limit: int = 500) -> List[Dict[str, Any]]:
     for r in cursor.fetchall():
         d = dict(r)
         d['telegram_linked'] = bool(d.get('telegram_linked'))
+        d['telegram_chat_id'] = d.get('telegram_chat_id')
         rows.append(d)
     conn.close()
     return rows
