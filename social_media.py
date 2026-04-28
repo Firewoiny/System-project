@@ -8,7 +8,9 @@ except ImportError:
     requests = None
 
 
-TELEGRAM_BOT_TOKEN = os.getenv('TELEGRAM_BOT_TOKEN')
+def _telegram_bot_token() -> str:
+    """Read token at call time so .env is respected after load_dotenv()."""
+    return (os.getenv('TELEGRAM_BOT_TOKEN') or '').strip()
 
 
 def _is_placeholder_signup_contact(contact: str) -> bool:
@@ -46,7 +48,8 @@ def send_otp_to_telegram(
 
     effective = _effective_telegram_chat_id(chat_id, contact)
 
-    if TELEGRAM_BOT_TOKEN and requests:
+    token = _telegram_bot_token()
+    if token and requests:
         if not effective:
             return {
                 'status': 'simulated',
@@ -57,7 +60,7 @@ def send_otp_to_telegram(
                 'otp': otp,
             }
         try:
-            api_url = f'https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage'
+            api_url = f'https://api.telegram.org/bot{token}/sendMessage'
             payload = {'chat_id': effective, 'text': message}
             response = requests.post(api_url, json=payload, timeout=10)
             response.raise_for_status()

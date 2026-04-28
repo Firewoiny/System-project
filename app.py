@@ -1,7 +1,11 @@
 import os
 import time
-from flask import Flask, jsonify, request, render_template
 from dotenv import load_dotenv
+
+# Load .env before any module reads TELEGRAM_* or other settings at import time.
+load_dotenv()
+
+from flask import Flask, jsonify, request, render_template
 from crypto_utils import (decrypt_data, encrypt_data, get_fernet_key,
                           hash_password, verify_password)
 from jwt_utils import create_jwt_token, decode_jwt_token
@@ -24,8 +28,6 @@ try:
 except ImportError:
     requests = None
 
-load_dotenv()
-
 app = Flask(__name__, template_folder='templates', static_folder='static')
 
 JWT_SECRET = os.getenv('JWT_SECRET', 'default-secret-please-change')
@@ -41,7 +43,22 @@ init_db()
 
 @app.route('/health', methods=['GET'])
 def health():
-    return jsonify({'status': 'ok', 'version': '3FA Telebirr prototype'}), 200
+    token_set = bool((os.getenv('TELEGRAM_BOT_TOKEN') or '').strip())
+    chat_set = bool((os.getenv('TELEGRAM_CHAT_ID') or '').strip())
+    return jsonify({
+        'status': 'ok',
+        'version': '3FA Telebirr prototype',
+        'telegram_bot_token_configured': token_set,
+        'telegram_chat_id_env_set': chat_set,
+        'telegram_hint': (
+            'OTPs go to Telegram only if TELEGRAM_BOT_TOKEN is set and you linked /telegram '
+            'or set TELEGRAM_CHAT_ID.'
+            if not token_set else
+            'Token OK; ensure TELEGRAM_CHAT_ID or /telegram link so the bot knows your chat.'
+            if not chat_set else
+            'Telegram env looks ready; restart app after changing .env.'
+        ),
+    }), 200
 
 @app.route('/', methods=['GET'])
 def index():
