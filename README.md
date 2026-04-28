@@ -109,6 +109,7 @@ The **Device ID** is generated in the client (browser) and stored in `localStora
 ## Telegram Integration
 
 Currently simplified for prototype:
+- **Local dev:** use **Telegram → link by numeric Id** on `/telegram` (`@userinfobot`). Deep-link `/start` only completes if **Telegram webhook** reaches your server (not typical on raw localhost).
 - Telegram contact is auto-assigned during signup (`@{username}_telegram`)
 - OTPs are sent via simulation or real Telegram API if configured
 - **Future enhancement**: Implement Telegram OAuth/bot linking for real user verification

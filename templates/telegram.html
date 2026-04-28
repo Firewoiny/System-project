@@ -10,52 +10,54 @@
     <div class="container">
         <div class="card">
             <div class="logo">📱 Telebirr 3FA</div>
-            <p class="subtitle">Link <code>@Kahsuberhebot</code> so login and payment OTPs reach your Telegram</p>
+            <p class="subtitle">Connect your Telegram so OTPs go to your phone — not the web page</p>
             <h1>Telegram</h1>
 
             <div id="link-status" class="status-section">
-                <h3>Current Status</h3>
+                <h3>Current status</h3>
                 <div id="status-content">
-                    <p>Loading...</p>
-                </div>
-            </div>
-
-            <div id="link-section" style="display: none;">
-                <h3>Link Your Telegram Account</h3>
-                <p>To receive OTPs securely, link your Telegram account:</p>
-                <ol>
-                    <li>Click <strong>Generate link</strong> below (you must be logged in).</li>
-                    <li>Open the link in Telegram — it starts a chat with <strong>@Kahsuberhebot</strong>.</li>
-                    <li>Send <code>/start</code> with the token; your web account links to that Telegram user.</li>
-                    <li>After linking, OTPs go to that chat instead of only on the website.</li>
-                </ol>
-
-                <button id="generate-link-btn" class="btn-primary" onclick="generateLink()">Generate Link</button>
-                <div id="link-display" style="display: none; margin-top: 20px;">
-                    <p><strong>Your personal link:</strong></p>
-                    <div class="link-box" id="telegram-link"></div>
-                    <button class="btn-secondary" onclick="copyLink()">Copy Link</button>
-                </div>
-
-                <div class="manual-link-block" style="margin-top: 24px; padding-top: 20px; border-top: 1px solid #e9ecef;">
-                    <h3>Or link by chat ID (quick)</h3>
-                    <p style="font-size: 0.875rem; color: #495057; margin-bottom: 12px;">
-                        In Telegram open <a href="https://t.me/userinfobot" target="_blank" rel="noopener">@userinfobot</a>,
-                        tap <strong>Start</strong>, copy your <strong>Id</strong> (digits only), paste below, then <strong>Link</strong>.
-                        You still need <code>TELEGRAM_BOT_TOKEN</code> in <code>.env</code> so the server can send OTPs.
-                    </p>
-                    <div class="form-group">
-                        <label>Telegram numeric chat ID</label>
-                        <input type="text" id="manual-chat-id" inputmode="numeric" autocomplete="off" placeholder="e.g. 123456789">
-                    </div>
-                    <button type="button" class="btn-primary" onclick="linkManualChatId()">Link this Telegram ID</button>
+                    <p>Loading…</p>
                 </div>
             </div>
 
             <div id="linked-section" style="display: none;">
-                <h3>✅ Telegram Account Linked</h3>
-                <p>Your Telegram account is successfully linked. You will receive OTPs via Telegram.</p>
-                <button class="btn-secondary" onclick="unlinkAccount()">Unlink Account</button>
+                <h3>Linked</h3>
+                <p>Your account is connected. OTPs for login and payments will be sent to this Telegram chat.</p>
+                <button class="btn-secondary" onclick="unlinkAccount()">Unlink</button>
+            </div>
+
+            <div id="link-section" style="display: none;">
+                <div class="info" style="margin-bottom: 18px;">
+                    <strong>Running on your own PC?</strong> The “Generate link” method only finishes if Telegram can reach your server
+                    (<code>/api/telegram/webhook</code>). On <strong>localhost</strong> that usually does not happen unless you use a tunnel (ngrok, etc.).
+                    <strong>Use the chat-ID method below</strong> — it works everywhere.
+                </div>
+
+                <h3>Step 1 — Link with your numeric Id (recommended)</h3>
+                <ol style="font-size: 0.875rem; margin: 8px 0 14px 18px; line-height: 1.55;">
+                    <li>Open <a href="https://t.me/userinfobot" target="_blank" rel="noopener"><strong>@userinfobot</strong></a> in Telegram and tap <strong>Start</strong>.</li>
+                    <li>Copy the line that shows <strong>Id:</strong> (digits only, sometimes negative for groups — use your personal Id).</li>
+                    <li>Paste it here and tap <strong>Link</strong>. You should get a confirmation message from <strong>@Kahsuberhebot</strong> if your bot token is in <code>.env</code>.</li>
+                </ol>
+                <div class="form-group">
+                    <label>Your Telegram numeric Id</label>
+                    <input type="text" id="manual-chat-id" inputmode="numeric" autocomplete="off" placeholder="e.g. 123456789">
+                </div>
+                <button type="button" class="btn-primary" onclick="linkManualChatId()">Link this Telegram account</button>
+
+                <div style="margin-top: 28px; padding-top: 22px; border-top: 1px solid #e9ecef;">
+                    <h3>Step 2 — Deep link (needs public webhook)</h3>
+                    <p style="font-size: 0.875rem; color: #495057; margin-bottom: 12px;">
+                        Use this when your app is deployed with a real HTTPS URL and you have run
+                        <code>setWebhook</code> to point Telegram at <code>…/api/telegram/webhook</code>.
+                    </p>
+                    <button id="generate-link-btn" type="button" class="btn-secondary" onclick="generateLink()">Generate personal link</button>
+                    <div id="link-display" style="display: none; margin-top: 16px;">
+                        <p><strong>Open in Telegram:</strong></p>
+                        <div class="link-box" id="telegram-link"></div>
+                        <button type="button" class="btn-secondary" onclick="copyLink()">Copy link</button>
+                    </div>
+                </div>
             </div>
 
             <div class="nav-actions" style="margin-top: 24px;">
@@ -123,11 +125,11 @@
                 : '';
 
             if (data.telegram_linked) {
-                statusContent.innerHTML = userLine + phoneLine + '<p class="success">✅ Telegram linked — OTPs go to this chat.</p>';
+                statusContent.innerHTML = userLine + phoneLine + '<p class="success">Telegram is linked — OTPs go to your chat with the bot.</p>';
                 linkSection.style.display = 'none';
                 linkedSection.style.display = 'block';
             } else {
-                statusContent.innerHTML = userLine + phoneLine + '<p class="warning">⚠️ Telegram not linked yet</p>';
+                statusContent.innerHTML = userLine + phoneLine + '<p class="warning">Not linked yet — complete Step 1 below.</p>';
                 linkSection.style.display = 'block';
                 linkedSection.style.display = 'none';
             }
@@ -145,8 +147,7 @@
                     const data = await response.json();
                     document.getElementById('telegram-link').textContent = data.link;
                     document.getElementById('link-display').style.display = 'block';
-                    document.getElementById('generate-link-btn').style.display = 'none';
-                    showSuccess('Link generated! Copy and open in Telegram.');
+                    showSuccess('Link ready. Open it on the phone where Telegram is installed. Deep link needs webhook on your server.');
                 } else {
                     const error = await response.json();
                     showError(error.error || 'Failed to generate link');
@@ -159,7 +160,7 @@
         function copyLink() {
             const linkText = document.getElementById('telegram-link').textContent;
             navigator.clipboard.writeText(linkText).then(() => {
-                showSuccess('Link copied to clipboard!');
+                showSuccess('Link copied.');
             }).catch(() => {
                 showError('Failed to copy link');
             });
@@ -183,9 +184,9 @@
                 });
                 const data = await response.json();
                 if (response.ok) {
-                    showSuccess('Linked! OTPs will use this chat when the bot token is configured.');
+                    showSuccess('Saved. Check Telegram for a confirmation from your bot (requires TELEGRAM_BOT_TOKEN in .env).');
                     document.getElementById('manual-chat-id').value = '';
-                    setTimeout(() => loadStatus(), 600);
+                    setTimeout(() => loadStatus(), 800);
                 } else {
                     showError(data.error || 'Link failed');
                 }
@@ -195,7 +196,7 @@
         }
 
         async function unlinkAccount() {
-            if (!confirm('Are you sure you want to unlink your Telegram account? You will need to link it again to receive OTPs.')) {
+            if (!confirm('Unlink Telegram? OTPs will not be delivered to Telegram until you link again.')) {
                 return;
             }
 
@@ -207,16 +208,14 @@
                 });
 
                 if (response.ok) {
-                    showSuccess('Telegram account unlinked successfully');
-                    setTimeout(() => {
-                        loadStatus();
-                    }, 1000);
+                    showSuccess('Unlinked.');
+                    setTimeout(() => loadStatus(), 600);
                 } else {
                     const error = await response.json();
-                    showError(error.error || 'Failed to unlink account');
+                    showError(error.error || 'Failed to unlink');
                 }
             } catch (err) {
-                showError('Error unlinking account: ' + err.message);
+                showError('Error unlinking: ' + err.message);
             }
         }
 
@@ -234,7 +233,6 @@
             document.getElementById('error-message').style.display = 'none';
         }
 
-        // Load status on page load
         document.addEventListener('DOMContentLoaded', loadStatus);
     </script>
 </body>

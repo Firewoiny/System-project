@@ -535,6 +535,13 @@ def endpoint_link_chat_id():
             return jsonify({'error': 'chat_id must be numeric (from @userinfobot in Telegram)'}), 400
 
         if link_telegram_for_user(username, chat_id):
+            try:
+                send_telegram_message(
+                    chat_id,
+                    f'Telebirr 3FA: your account is linked. OTPs will be sent to this chat. User: {username}',
+                )
+            except Exception:
+                pass
             return jsonify({'message': 'Telegram linked', 'chat_id': chat_id}), 200
         return jsonify({'error': 'could not save link'}), 500
     except Exception as e:
@@ -570,24 +577,36 @@ def endpoint_telegram_webhook():
     """Handle Telegram bot webhook for linking accounts."""
     try:
         data = request.json or {}
-        message = data.get('message', {})
-        chat_id = str(message.get('chat', {}).get('id'))
-        text = message.get('text', '')
+        message = data.get('message') or {}
+        chat_raw = (message.get('chat') or {}).get('id')
+        if chat_raw is None:
+            return jsonify({'status': 'ignored'}), 200
+        chat_id = str(chat_raw)
+        text = (message.get('text') or '').strip()
 
-        if text.startswith('/start '):
-            link_token = text.split(' ')[1]
+        if text.startswith('/start'):
+            parts = text.split(maxsplit=1)
+            if len(parts) < 2:
+                if chat_id:
+                    send_telegram_message(
+                        chat_id,
+                        'Open the personal link from the Telebirr website first, then tap Start here. '
+                        'Or use “Paste chat ID” on the website if you run the app on localhost.',
+                    )
+                return jsonify({'status': 'need_token'}), 200
+            link_token = parts[1].strip()
             from database import link_telegram_account
             username = link_telegram_account(link_token, chat_id)
 
             if username:
-                # Send success message back to user
-                success_msg = f"✅ Your Telegram account has been successfully linked to Telebirr user: {username}\\n\\nYou will now receive OTPs via Telegram."
+                success_msg = (
+                    f'Linked to Telebirr user: {username}. You will receive OTPs in this chat.'
+                )
                 send_telegram_message(chat_id, success_msg)
                 return jsonify({'status': 'linked', 'username': username}), 200
-            else:
-                error_msg = "❌ Invalid or expired linking token. Please try generating a new link."
-                send_telegram_message(chat_id, error_msg)
-                return jsonify({'status': 'error', 'message': 'invalid token'}), 400
+            error_msg = 'Invalid or expired link token. Generate a new link on the website and try again.'
+            send_telegram_message(chat_id, error_msg)
+            return jsonify({'status': 'error', 'message': 'invalid token'}), 400
 
         return jsonify({'status': 'ignored'}), 200
     except Exception as e:
@@ -649,12 +668,12 @@ def endpoint_admin_overview():
 
 
 def send_telegram_message(chat_id: str, message: str) -> None:
-    """Send a message via Telegram bot."""
+    """Send a plain-text message via Telegram bot (no Markdown — avoids usernames with _)."""
     token = (os.getenv('TELEGRAM_BOT_TOKEN') or '').strip()
     if token and requests:
         try:
             api_url = f'https://api.telegram.org/bot{token}/sendMessage'
-            payload = {'chat_id': chat_id, 'text': message, 'parse_mode': 'Markdown'}
+            payload = {'chat_id': chat_id, 'text': message}
             requests.post(api_url, json=payload, timeout=10)
         except Exception as e:
             print(f"Failed to send Telegram message: {e}")
