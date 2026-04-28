@@ -36,6 +36,28 @@ body {
     max-width: 280px;
 }
 
+.account-strip {
+    background: #f1f3f5;
+    border: 1px solid #dee2e6;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 18px;
+    font-size: 0.8125rem;
+    color: #495057;
+    line-height: 1.5;
+}
+
+.account-strip strong {
+    color: #1a1a2e;
+}
+
+.account-strip .mono,
+.mono {
+    font-family: ui-monospace, monospace;
+    font-weight: 600;
+    color: #495057;
+}
+
 .card {
     background: #fff;
     border-radius: 16px;
@@ -102,6 +124,7 @@ label {
 
 input[type="text"],
 input[type="email"],
+input[type="tel"],
 input[type="password"],
 input[type="number"],
 select {
@@ -125,6 +148,7 @@ select {
 
 input[type="text"]:focus,
 input[type="email"]:focus,
+input[type="tel"]:focus,
 input[type="password"]:focus,
 input[type="number"]:focus,
 select:focus {

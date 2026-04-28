@@ -91,13 +91,17 @@ def endpoint_signup():
         data = request.json or {}
         username = (data.get('username') or '').strip()
         email = (data.get('email') or '').strip()
+        phone = (data.get('phone') or '').strip()
         password = data.get('password') or ''
-        
-        if not username or not email or not password:
-            return jsonify({'error': 'All fields are required'}), 400
+
+        if not username or not email or not phone or not password:
+            return jsonify({'error': 'Username, email, phone, and password are required'}), 400
         if '@' not in email:
             return jsonify({'error': 'Email must include @ (e.g. you@mail.com)'}), 400
         email = email.lower()
+        digits = ''.join(c for c in phone if c.isdigit())
+        if len(digits) < 9:
+            return jsonify({'error': 'Enter a valid phone number (at least 9 digits)'}), 400
         
         # For prototype, assign a default Telegram contact
         # In production, this would be linked through Telegram OAuth/bot
@@ -108,7 +112,7 @@ def endpoint_signup():
         
         password_hash, password_salt = hash_password(password)
         
-        if create_user(username, email, password_hash, password_salt, telegram_contact, device_id):
+        if create_user(username, email, phone, password_hash, password_salt, telegram_contact, device_id):
             return jsonify({'message': 'User created successfully', 'telegram_contact': telegram_contact}), 201
         else:
             return jsonify({'error': 'Username or email already exists'}), 409
@@ -136,18 +140,30 @@ def endpoint_forgot_password_request():
         data = request.json or {}
         username = (data.get('username') or '').strip()
         email = (data.get('email') or '').strip().lower()
-        if not username or not email:
-            return jsonify({'error': 'username and email are required'}), 400
+        phone = (data.get('phone') or '').strip()
+        if not username or not email or not phone:
+            return jsonify({'error': 'username, email and phone are required'}), 400
+
+        def _phone_digits(p):
+            return ''.join(c for c in (p or '') if c.isdigit())
+
+        if len(_phone_digits(phone)) < 9:
+            return jsonify({'error': 'Enter a valid phone number (at least 9 digits)'}), 400
 
         user = get_user(username)
-        if not user or (user.get('email') or '').lower() != email:
+        if (
+            not user
+            or (user.get('email') or '').lower() != email
+            or _phone_digits(user.get('phone')) != _phone_digits(phone)
+        ):
             # Same response whether missing or mismatch (limits account enumeration).
             return jsonify({'message': FORGOT_PASSWORD_GENERIC}), 200
 
         otp = request_otp(username)
         create_otp(user['id'], otp, int(time.time()) + OTP_TTL_SECONDS)
         chat_id = user.get('telegram_chat_id') if user.get('telegram_linked') else None
-        body = f'Password reset — your Telebirr OTP is: {otp}'
+        acct_phone = (user.get('phone') or '').strip() or 'not on file'
+        body = f'Password reset for {username} (account phone {acct_phone}). Telebirr OTP: {otp}'
         send_result = send_otp_to_telegram(
             user['telegram_contact'], otp, chat_id, message_body=body
         )
@@ -217,7 +233,13 @@ def endpoint_request_otp():
     otp = request_otp(username)
     create_otp(user['id'], otp, int(time.time()) + OTP_TTL_SECONDS)
     chat_id = user.get('telegram_chat_id') if user.get('telegram_linked') else None
-    send_result = send_otp_to_telegram(user['telegram_contact'], otp, chat_id)
+    acct_phone = (user.get('phone') or '').strip() or 'not on file'
+    send_result = send_otp_to_telegram(
+        user['telegram_contact'],
+        otp,
+        chat_id,
+        message_body=f'Telebirr 3FA login OTP for {username} (account phone {acct_phone}): {otp}',
+    )
     return jsonify({
         'message': 'OTP process completed',
         'social_media_contact': user['telegram_contact'],
@@ -273,7 +295,11 @@ def endpoint_auth_token():
     
     delete_otp(user['id'])
     token = create_jwt_token(username, device_id, JWT_SECRET)
-    return jsonify({'token': token}), 200
+    return jsonify({
+        'token': token,
+        'phone': (user.get('phone') or '').strip(),
+        'email': user.get('email'),
+    }), 200
 
 @app.route('/api/request-transaction-otp', methods=['POST'])
 def endpoint_request_transaction_otp():
@@ -293,7 +319,13 @@ def endpoint_request_transaction_otp():
     transaction_msg = f'Confirm transaction: {amount} ETB to {receiver}'
     create_otp(user['id'], otp, int(time.time()) + OTP_TTL_SECONDS)
     chat_id = user.get('telegram_chat_id') if user.get('telegram_linked') else None
-    send_result = send_otp_to_telegram(user['telegram_contact'], f'{transaction_msg}. OTP: {otp}', chat_id)
+    acct_phone = (user.get('phone') or '').strip() or 'not on file'
+    send_result = send_otp_to_telegram(
+        user['telegram_contact'],
+        otp,
+        chat_id,
+        message_body=f'{transaction_msg}. Account {username} ({acct_phone}). OTP: {otp}',
+    )
     return jsonify({
         'message': 'Transaction OTP sent to Telegram',
         'otp_send_result': send_result,
@@ -370,8 +402,9 @@ def endpoint_telegram_status():
 
         return jsonify({
             'username': user['username'],
+            'phone': (user.get('phone') or '').strip(),
             'telegram_linked': status['linked'],
-            'telegram_chat_id': status['chat_id']
+            'telegram_chat_id': status['chat_id'],
         }), 200
     except Exception as e:
         print(f"Telegram status error: {e}")

@@ -91,17 +91,29 @@
             }
         }
 
+        function esc(s) {
+            if (s == null) return '';
+            const d = document.createElement('div');
+            d.textContent = s;
+            return d.innerHTML;
+        }
+
         function updateUI(data) {
             const statusContent = document.getElementById('status-content');
             const linkSection = document.getElementById('link-section');
             const linkedSection = document.getElementById('linked-section');
 
+            const userLine = '<p><strong>User:</strong> ' + esc(data.username) + '</p>';
+            const phoneLine = data.phone
+                ? '<p><strong>Phone on file:</strong> <span class="mono">' + esc(data.phone) + '</span></p>'
+                : '';
+
             if (data.telegram_linked) {
-                statusContent.innerHTML = '<p class="success">✅ Telegram account linked</p>';
+                statusContent.innerHTML = userLine + phoneLine + '<p class="success">✅ Telegram linked — OTPs go to this chat.</p>';
                 linkSection.style.display = 'none';
                 linkedSection.style.display = 'block';
             } else {
-                statusContent.innerHTML = '<p class="warning">⚠️ Telegram account not linked</p>';
+                statusContent.innerHTML = userLine + phoneLine + '<p class="warning">⚠️ Telegram not linked yet</p>';
                 linkSection.style.display = 'block';
                 linkedSection.style.display = 'none';
             }

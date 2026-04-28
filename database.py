@@ -25,6 +25,10 @@ def init_db():
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     ''')
+    cursor.execute('PRAGMA table_info(users)')
+    user_columns = {row[1] for row in cursor.fetchall()}
+    if 'phone' not in user_columns:
+        cursor.execute("ALTER TABLE users ADD COLUMN phone TEXT NOT NULL DEFAULT ''")
     
     # Create otps table
     cursor.execute('''
@@ -41,15 +45,23 @@ def init_db():
     conn.commit()
     conn.close()
 
-def create_user(username: str, email: str, password_hash: str, password_salt: str, telegram_contact: str, device_id: Optional[str] = None) -> bool:
+def create_user(
+    username: str,
+    email: str,
+    phone: str,
+    password_hash: str,
+    password_salt: str,
+    telegram_contact: str,
+    device_id: Optional[str] = None,
+) -> bool:
     """Create a new user in the database."""
     try:
         conn = sqlite3.connect(DB_PATH)
         cursor = conn.cursor()
         cursor.execute('''
-            INSERT INTO users (username, email, password_hash, password_salt, telegram_contact, device_id)
-            VALUES (?, ?, ?, ?, ?, ?)
-        ''', (username, email, password_hash, password_salt, telegram_contact, device_id))
+            INSERT INTO users (username, email, phone, password_hash, password_salt, telegram_contact, device_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        ''', (username, email, phone, password_hash, password_salt, telegram_contact, device_id))
         conn.commit()
         conn.close()
         return True
@@ -57,31 +69,23 @@ def create_user(username: str, email: str, password_hash: str, password_salt: st
         return False
 
 def get_user(username: str) -> Optional[Dict[str, Any]]:
-    """Get user by username."""
+    """Get user by username (column-safe via sqlite3.Row)."""
     conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
     cursor = conn.cursor()
     cursor.execute('SELECT * FROM users WHERE username = ?', (username,))
     row = cursor.fetchone()
     conn.close()
-    
-    if row:
-        # users columns (see init_db):
-        # 0:id, 1:username, 2:email, 3:password_hash, 4:password_salt, 5:telegram_contact,
-        # 6:telegram_chat_id, 7:telegram_linked, 8:telegram_link_token, 9:device_id, 10:created_at
-        return {
-            'id': row[0],
-            'username': row[1],
-            'email': row[2],
-            'password_hash': row[3],
-            'password_salt': row[4],
-            'telegram_contact': row[5],
-            'telegram_chat_id': row[6] if row[6] is not None else None,
-            'telegram_linked': bool(row[7]) if row[7] is not None else False,
-            'telegram_link_token': row[8] if row[8] is not None else None,
-            'device_id': row[9] if row[9] is not None else None,
-            'created_at': row[10]
-        }
-    return None
+
+    if not row:
+        return None
+    d = dict(row)
+    d['telegram_linked'] = bool(d.get('telegram_linked'))
+    d['telegram_chat_id'] = d.get('telegram_chat_id')
+    d['telegram_link_token'] = d.get('telegram_link_token')
+    d['device_id'] = d.get('device_id')
+    d['phone'] = (d.get('phone') or '').strip()
+    return d
 
 def create_otp(user_id: int, otp: str, expires_at: int) -> None:
     """Store OTP in database."""

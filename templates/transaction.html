@@ -17,6 +17,8 @@
                 <a href="/telegram" class="btn-secondary">Telegram settings</a>
             </div>
 
+            <div id="account-strip" class="account-strip" style="display: none;" role="region" aria-label="Your account"></div>
+
             <div id="transaction-form">
                 <form onsubmit="handleTransaction(event)">
                     <div class="form-group">
@@ -279,10 +281,27 @@
 
         // Add event listeners for real-time fee calculation
         document.addEventListener('DOMContentLoaded', function() {
+            if (!sessionStorage.getItem('authToken')) return;
+            const strip = document.getElementById('account-strip');
+            const u = sessionStorage.getItem('username');
+            const p = sessionStorage.getItem('accountPhone');
+            const e = sessionStorage.getItem('accountEmail');
+            if (u && strip) {
+                strip.innerHTML = '<strong>Signed in</strong> · ' + escapeHtml(u)
+                    + (p ? ' · Phone <span class="mono">' + escapeHtml(p) + '</span>' : '')
+                    + (e ? ' · ' + escapeHtml(e) : '');
+                strip.style.display = 'block';
+            }
             document.getElementById('amount').addEventListener('input', updateFee);
             document.getElementById('transaction_type').addEventListener('change', updateFee);
-            updateFee(); // Initial calculation
+            updateFee();
         });
+
+        function escapeHtml(s) {
+            const d = document.createElement('div');
+            d.textContent = s;
+            return d.innerHTML;
+        }
     </script>
 </body>
 </html>

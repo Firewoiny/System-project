@@ -129,6 +129,8 @@
                     sessionStorage.setItem('authToken', authToken);
                     sessionStorage.setItem('username', username);
                     sessionStorage.setItem('device_id', device_id);
+                    sessionStorage.setItem('accountPhone', (authData.phone || '').trim());
+                    sessionStorage.setItem('accountEmail', (authData.email || '').trim());
                     localStorage.setItem('device_id', device_id);
                     
                     document.getElementById('otp-form').style.display = 'none';

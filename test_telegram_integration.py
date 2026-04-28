@@ -25,8 +25,8 @@ def test_telegram_integration():
         signup_data = {
             'username': 'telegram_test',
             'email': 'telegram@test.com',
-            'telegram_username': 'testuser',
-            'password': 'testpass123'
+            'phone': '+251911000000',
+            'password': 'testpass123',
         }
 
         response = client.post('/api/signup',

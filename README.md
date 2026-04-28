@@ -109,7 +109,7 @@ Currently simplified for prototype:
 
 ## API Endpoints
 
-- `POST /api/signup` - Create new user account
+- `POST /api/signup` - Create new user account (`username`, `email`, `phone`, `password`)
 - `POST /api/request-otp` - After correct PIN: request login OTP (body: `username`, `password`, `device_id`)
 - `POST /api/auth-token` - Complete authentication (password + OTP)
 - `POST /api/request-transaction-otp` - Request OTP for transaction
