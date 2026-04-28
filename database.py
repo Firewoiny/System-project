@@ -303,6 +303,26 @@ def list_users_admin(limit: int = 500) -> List[Dict[str, Any]]:
     return rows
 
 
+def link_telegram_for_user(username: str, chat_id: str) -> bool:
+    """Attach a Telegram numeric chat_id to the user (same outcome as bot /start linking)."""
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        cursor.execute(
+            '''
+            UPDATE users SET telegram_chat_id = ?, telegram_linked = TRUE, telegram_link_token = NULL
+            WHERE username = ?
+            ''',
+            (str(chat_id).strip(), username),
+        )
+        ok = cursor.rowcount > 0
+        conn.commit()
+        conn.close()
+        return ok
+    except Exception:
+        return False
+
+
 def unlink_telegram_account(username: str) -> bool:
     """Unlink Telegram account for a user."""
     try:

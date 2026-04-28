@@ -36,6 +36,20 @@
                     <div class="link-box" id="telegram-link"></div>
                     <button class="btn-secondary" onclick="copyLink()">Copy Link</button>
                 </div>
+
+                <div class="manual-link-block" style="margin-top: 24px; padding-top: 20px; border-top: 1px solid #e9ecef;">
+                    <h3>Or link by chat ID (quick)</h3>
+                    <p style="font-size: 0.875rem; color: #495057; margin-bottom: 12px;">
+                        In Telegram open <a href="https://t.me/userinfobot" target="_blank" rel="noopener">@userinfobot</a>,
+                        tap <strong>Start</strong>, copy your <strong>Id</strong> (digits only), paste below, then <strong>Link</strong>.
+                        You still need <code>TELEGRAM_BOT_TOKEN</code> in <code>.env</code> so the server can send OTPs.
+                    </p>
+                    <div class="form-group">
+                        <label>Telegram numeric chat ID</label>
+                        <input type="text" id="manual-chat-id" inputmode="numeric" autocomplete="off" placeholder="e.g. 123456789">
+                    </div>
+                    <button type="button" class="btn-primary" onclick="linkManualChatId()">Link this Telegram ID</button>
+                </div>
             </div>
 
             <div id="linked-section" style="display: none;">
@@ -149,6 +163,35 @@
             }).catch(() => {
                 showError('Failed to copy link');
             });
+        }
+
+        async function linkManualChatId() {
+            const chat_id = document.getElementById('manual-chat-id').value.trim();
+            if (!chat_id) {
+                showError('Paste your numeric Id from @userinfobot');
+                return;
+            }
+            try {
+                const token = getSessionToken();
+                const response = await fetch('/api/telegram/link-chat-id', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ chat_id })
+                });
+                const data = await response.json();
+                if (response.ok) {
+                    showSuccess('Linked! OTPs will use this chat when the bot token is configured.');
+                    document.getElementById('manual-chat-id').value = '';
+                    setTimeout(() => loadStatus(), 600);
+                } else {
+                    showError(data.error || 'Link failed');
+                }
+            } catch (err) {
+                showError(err.message || 'Network error');
+            }
         }
 
         async function unlinkAccount() {

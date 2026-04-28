@@ -27,6 +27,7 @@ from database import (
     record_transaction,
     list_transaction_history,
     list_users_admin,
+    link_telegram_for_user,
 )
 
 try:
@@ -466,6 +467,41 @@ def endpoint_generate_telegram_link():
     except Exception as e:
         print(f"Generate link error: {e}")
         return jsonify({'error': 'internal server error'}), 500
+
+
+@app.route('/api/telegram/link-chat-id', methods=['POST'])
+def endpoint_link_chat_id():
+    """Link this web account to Telegram using your numeric chat id (from @userinfobot). Requires JWT."""
+    try:
+        auth_header = request.headers.get('Authorization')
+        if not auth_header or not auth_header.startswith('Bearer '):
+            return jsonify({'error': 'missing or invalid token'}), 401
+
+        token = auth_header.split(' ')[1]
+        decoded = decode_jwt_token(token, JWT_SECRET)
+        if not decoded:
+            return jsonify({'error': 'invalid token'}), 401
+
+        username = decoded['sub']
+        if not get_user(username):
+            return jsonify({'error': 'user not found'}), 404
+
+        data = request.json or {}
+        chat_id = (data.get('chat_id') or '').strip()
+        if not chat_id:
+            return jsonify({'error': 'chat_id required'}), 400
+        try:
+            int(chat_id)
+        except ValueError:
+            return jsonify({'error': 'chat_id must be numeric (from @userinfobot in Telegram)'}), 400
+
+        if link_telegram_for_user(username, chat_id):
+            return jsonify({'message': 'Telegram linked', 'chat_id': chat_id}), 200
+        return jsonify({'error': 'could not save link'}), 500
+    except Exception as e:
+        print(f"Link chat id error: {e}")
+        return jsonify({'error': 'internal server error'}), 500
+
 
 @app.route('/api/telegram/unlink', methods=['POST'])
 def endpoint_unlink_telegram():

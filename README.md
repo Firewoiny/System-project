@@ -115,6 +115,7 @@ Currently simplified for prototype:
 - `POST /api/auth-token` - Complete authentication (password + OTP)
 - `POST /api/request-transaction-otp` - Request OTP for transaction
 - `POST /api/secure-transaction` - Process secure transaction
+- `POST /api/telegram/link-chat-id` - Link Telegram using numeric `chat_id` from @userinfobot (requires JWT)
 - `POST /api/admin/login` / `POST /api/admin/logout` / `GET /api/admin/overview` - Admin session and history (requires `ADMIN_PASSWORD`)
 
 ## Notes
