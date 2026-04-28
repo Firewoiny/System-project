@@ -45,7 +45,6 @@ if not FERNET_KEY:
     raise RuntimeError('FERNET_KEY must be set in environment or .env file')
 FERNET_KEY_BYTES = get_fernet_key(FERNET_KEY)
 OTP_TTL_SECONDS = int(os.getenv('OTP_TTL', '300'))
-TELEGRAM_BOT_TOKEN = os.getenv('TELEGRAM_BOT_TOKEN')
 
 # Initialize database
 init_db()
@@ -606,9 +605,10 @@ def endpoint_admin_overview():
 
 def send_telegram_message(chat_id: str, message: str) -> None:
     """Send a message via Telegram bot."""
-    if TELEGRAM_BOT_TOKEN and requests:
+    token = (os.getenv('TELEGRAM_BOT_TOKEN') or '').strip()
+    if token and requests:
         try:
-            api_url = f'https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage'
+            api_url = f'https://api.telegram.org/bot{token}/sendMessage'
             payload = {'chat_id': chat_id, 'text': message, 'parse_mode': 'Markdown'}
             requests.post(api_url, json=payload, timeout=10)
         except Exception as e:

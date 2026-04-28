@@ -1,65 +1,93 @@
 # Demo Flow: 3FA Telebirr Prototype
 
-This guide shows the prototype flow from login to secure transaction.
+All HTTP routes below use the **`/api/`** prefix. Replace port **`5000`** with your `PORT` from `.env` if different.
 
-## 1. Start the App
+## 0. Environment
+
+Copy `.env.example` to `.env` and set at least `JWT_SECRET`, `FERNET_KEY`, and (for Telegram delivery) `TELEGRAM_BOT_TOKEN`. Optional: `TELEGRAM_CHAT_ID`, `ADMIN_PASSWORD`, `TELEGRAM_BOT_USERNAME` (e.g. `Kahsuberhebot`).
 
 ```bash
-export FLASK_ENV=development
-export JWT_SECRET='supersecretkey123'
-export FERNET_KEY='REPLACE_WITH_BASE64_KEY'
-python app.py
+./venv/bin/python app.py
 ```
 
-## 2. Request an OTP
+## 1. Sign up
 
 ```bash
-curl -X POST http://127.0.0.1:5000/request-otp \
+curl -sS -X POST http://127.0.0.1:5000/api/signup \
   -H 'Content-Type: application/json' \
-  -d '{"username": "demo_user", "device_id": "device_telebirr_001"}'
+  -d '{"username":"demo_user","email":"demo@example.com","phone":"+251911000000","password":"SecurePin2026!"}'
 ```
 
-Expected response includes the OTP and the linked social media contact.
-
-## 3. Verify the OTP
+## 2. Request login OTP (PIN is verified first)
 
 ```bash
-curl -X POST http://127.0.0.1:5000/verify-otp \
+curl -sS -X POST http://127.0.0.1:5000/api/request-otp \
   -H 'Content-Type: application/json' \
-  -d '{"username": "demo_user", "otp": "123456"}'
+  -d '{"username":"demo_user","password":"SecurePin2026!","device_id":"device_telebirr_001"}'
 ```
 
-Replace `123456` with the OTP returned from step 2.
+If Telegram is not configured, the JSON may include `"otp"` for demo use.
 
-## 4. Request a JWT Token
+## 3. Get JWT (login OTP + password + device)
 
 ```bash
-curl -X POST http://127.0.0.1:5000/auth-token \
+curl -sS -X POST http://127.0.0.1:5000/api/auth-token \
   -H 'Content-Type: application/json' \
   -d '{
     "username": "demo_user",
     "password": "SecurePin2026!",
-    "otp": "123456",
+    "otp": "REPLACE_OTP",
     "device_id": "device_telebirr_001"
   }'
 ```
 
-The response returns a JWT token that is bound to `device_telebirr_001`.
+Save the returned `"token"`.
 
-## 5. Perform a Secure Transaction
+## 4. Request transaction OTP
 
 ```bash
-curl -X POST http://127.0.0.1:5000/secure-transaction \
+curl -sS -X POST http://127.0.0.1:5000/api/request-transaction-otp \
   -H 'Content-Type: application/json' \
   -d '{
-    "token": "<JWT_TOKEN>",
+    "username": "demo_user",
     "device_id": "device_telebirr_001",
+    "amount": 152.5,
+    "receiver": "+251911222333",
+    "transaction_type": "transfer"
+  }'
+```
+
+## 5. Complete secure transaction
+
+Use the same `device_id`, JWT from step 3, and the transaction OTP from step 4 (or demo `otp` if simulated).
+
+```bash
+curl -sS -X POST http://127.0.0.1:5000/api/secure-transaction \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "token": "<JWT_FROM_STEP_3>",
+    "username": "demo_user",
+    "device_id": "device_telebirr_001",
+    "transaction_otp": "REPLACE_TX_OTP",
     "transaction_payload": {
       "amount": 150,
-      "receiver": "TelebirrMerchant123",
+      "fee": 2.5,
+      "total_amount": 152.5,
+      "receiver": "+251911222333",
+      "recipient_name": "Jane Doe",
+      "purpose": "Test payment",
+      "transaction_type": "transfer",
       "invoice": "INV-2026-04"
     }
   }'
 ```
 
-The server verifies the token, checks device binding, encrypts the payload, and returns the encrypted/decrypted transaction payload.
+The server records completed transfers in SQLite (`transactions` table) for **`/admin`** when `ADMIN_PASSWORD` is set.
+
+## 6. Health / config flags
+
+```bash
+curl -sS http://127.0.0.1:5000/health
+```
+
+Check `telegram_bot_token_configured`, `admin_password_configured`, etc.

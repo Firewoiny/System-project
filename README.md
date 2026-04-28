@@ -78,6 +78,17 @@ During a visit to Ethiopia, I saw how widely used Telebirr is and how risky it c
 
 - **Browser shows “cannot connect”**: Use the exact host and port from the terminal (`PORT` overrides the default).
 
+### Feature checklist (everything wired in this repo)
+
+| Area | What to configure |
+|------|-------------------|
+| Sign up | `username`, `email`, `phone` (9+ digits), `password` |
+| Login | Step 1 sends OTP only after correct PIN (`/api/request-otp` includes `password`) |
+| Telegram OTP | `TELEGRAM_BOT_TOKEN` + either link at `/telegram`, paste chat id from @userinfobot, or `TELEGRAM_CHAT_ID` in `.env` |
+| Forgot password | Same `username`, `email`, and `phone` as signup |
+| Transactions | After JWT login, transaction OTP then `/api/secure-transaction` (history in **`/admin`** if `ADMIN_PASSWORD` is set) |
+| Demo API paths | All JSON APIs are under **`/api/...`** (see `demo_flow.md`) |
+
 ## Database
 
 The prototype now uses SQLite for persistent storage:
