@@ -1,6 +1,7 @@
+import json
 import sqlite3
 import os
-from typing import Optional, Tuple, Dict, Any
+from typing import Optional, Dict, Any, List
 
 DB_PATH = os.path.join(os.path.dirname(__file__), 'telebirr.db')
 
@@ -39,6 +40,24 @@ def init_db():
             expires_at INTEGER NOT NULL,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (user_id) REFERENCES users (id)
+        )
+    ''')
+
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS transactions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL,
+            transaction_id TEXT NOT NULL,
+            amount REAL,
+            total_amount REAL,
+            fee REAL,
+            receiver TEXT,
+            recipient_name TEXT,
+            purpose TEXT,
+            transaction_type TEXT,
+            status TEXT,
+            payload_json TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     ''')
     
@@ -198,6 +217,91 @@ def get_telegram_link_status(username: str) -> Dict[str, Any]:
         return {'linked': False, 'chat_id': None, 'link_token': None}
     except Exception:
         return {'linked': False, 'chat_id': None, 'link_token': None}
+
+def record_transaction(
+    username: str,
+    transaction_id: str,
+    amount: Optional[float],
+    total_amount: Optional[float],
+    fee: Optional[float],
+    receiver: Optional[str],
+    recipient_name: Optional[str],
+    purpose: Optional[str],
+    transaction_type: Optional[str],
+    status: str,
+    payload: Dict[str, Any],
+) -> None:
+    """Persist a completed (simulated) transaction for admin history."""
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        cursor.execute(
+            '''
+            INSERT INTO transactions (
+                username, transaction_id, amount, total_amount, fee,
+                receiver, recipient_name, purpose, transaction_type, status, payload_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''',
+            (
+                username,
+                transaction_id,
+                amount,
+                total_amount,
+                fee,
+                receiver,
+                recipient_name,
+                purpose,
+                transaction_type,
+                status,
+                json.dumps(payload, default=str)[:8000],
+            ),
+        )
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
+
+
+def list_transaction_history(limit: int = 200) -> List[Dict[str, Any]]:
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    cursor.execute(
+        '''
+        SELECT id, username, transaction_id, amount, total_amount, fee, receiver,
+               recipient_name, purpose, transaction_type, status, created_at
+        FROM transactions
+        ORDER BY id DESC
+        LIMIT ?
+        ''',
+        (limit,),
+    )
+    rows = [dict(r) for r in cursor.fetchall()]
+    conn.close()
+    return rows
+
+
+def list_users_admin(limit: int = 500) -> List[Dict[str, Any]]:
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    cursor.execute(
+        '''
+        SELECT id, username, email, phone, telegram_linked, device_id, created_at
+        FROM users
+        ORDER BY id DESC
+        LIMIT ?
+        ''',
+        (limit,),
+    )
+    rows = []
+    for r in cursor.fetchall():
+        d = dict(r)
+        d['telegram_linked'] = bool(d.get('telegram_linked'))
+        rows.append(d)
+    conn.close()
+    return rows
+
 
 def unlink_telegram_account(username: str) -> bool:
     """Unlink Telegram account for a user."""

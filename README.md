@@ -106,6 +106,7 @@ Currently simplified for prototype:
 - `/` or `/signup` - User registration
 - `/login` - User login with 2FA
 - `/transaction` - Secure transaction page with additional OTP
+- `/admin` - Admin audit: user list and **completed transaction history** (set `ADMIN_PASSWORD` in `.env`, restart)
 
 ## API Endpoints
 
@@ -114,6 +115,7 @@ Currently simplified for prototype:
 - `POST /api/auth-token` - Complete authentication (password + OTP)
 - `POST /api/request-transaction-otp` - Request OTP for transaction
 - `POST /api/secure-transaction` - Process secure transaction
+- `POST /api/admin/login` / `POST /api/admin/logout` / `GET /api/admin/overview` - Admin session and history (requires `ADMIN_PASSWORD`)
 
 ## Notes
 - This is a prototype: use a secure database, a real OTP gateway, and proper secret management for production.

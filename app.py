@@ -1,11 +1,14 @@
+import hashlib
+import hmac
 import os
 import time
+from datetime import timedelta
 from dotenv import load_dotenv
 
 # Load .env before any module reads TELEGRAM_* or other settings at import time.
 load_dotenv()
 
-from flask import Flask, jsonify, request, render_template
+from flask import Flask, jsonify, request, render_template, session
 from crypto_utils import (decrypt_data, encrypt_data, get_fernet_key,
                           hash_password, verify_password)
 from jwt_utils import create_jwt_token, decode_jwt_token
@@ -21,6 +24,9 @@ from database import (
     delete_otp,
     update_device_id,
     update_password,
+    record_transaction,
+    list_transaction_history,
+    list_users_admin,
 )
 
 try:
@@ -29,6 +35,8 @@ except ImportError:
     requests = None
 
 app = Flask(__name__, template_folder='templates', static_folder='static')
+app.secret_key = os.getenv('FLASK_SECRET_KEY', os.getenv('JWT_SECRET', 'dev-session-key-change-me'))
+app.permanent_session_lifetime = timedelta(hours=8)
 
 JWT_SECRET = os.getenv('JWT_SECRET', 'default-secret-please-change')
 FERNET_KEY = os.getenv('FERNET_KEY')
@@ -45,11 +53,13 @@ init_db()
 def health():
     token_set = bool((os.getenv('TELEGRAM_BOT_TOKEN') or '').strip())
     chat_set = bool((os.getenv('TELEGRAM_CHAT_ID') or '').strip())
+    admin_set = bool((os.getenv('ADMIN_PASSWORD') or '').strip())
     return jsonify({
         'status': 'ok',
         'version': '3FA Telebirr prototype',
         'telegram_bot_token_configured': token_set,
         'telegram_chat_id_env_set': chat_set,
+        'admin_password_configured': admin_set,
         'telegram_hint': (
             'OTPs go to Telegram only if TELEGRAM_BOT_TOKEN is set and you linked /telegram '
             'or set TELEGRAM_CHAT_ID.'
@@ -368,6 +378,23 @@ def endpoint_secure_transaction():
     
     delete_otp(user['id'])
     telebirr_receipt = simulate_telebirr_payment(decoded['sub'], transaction_payload)
+    if isinstance(transaction_payload, dict):
+        try:
+            record_transaction(
+                username=decoded['sub'],
+                transaction_id=str(telebirr_receipt.get('transaction_id', '')),
+                amount=transaction_payload.get('amount'),
+                total_amount=transaction_payload.get('total_amount'),
+                fee=transaction_payload.get('fee'),
+                receiver=str(transaction_payload.get('receiver', ''))[:500],
+                recipient_name=str(transaction_payload.get('recipient_name', ''))[:200],
+                purpose=(str(transaction_payload.get('purpose', ''))[:500] if transaction_payload.get('purpose') else None),
+                transaction_type=str(transaction_payload.get('transaction_type', ''))[:64],
+                status=str(telebirr_receipt.get('status', 'approved')),
+                payload=transaction_payload,
+            )
+        except Exception as exc:
+            print(f'Transaction history log error: {exc}')
     encrypted_transaction = encrypt_data(FERNET_KEY_BYTES, str(transaction_payload))
     decrypted_transaction = decrypt_data(FERNET_KEY_BYTES, encrypted_transaction)
 
@@ -491,6 +518,55 @@ def endpoint_telegram_webhook():
     except Exception as e:
         print(f"Webhook error: {e}")
         return jsonify({'error': 'internal server error'}), 500
+
+def _admin_password_configured() -> bool:
+    return bool((os.getenv('ADMIN_PASSWORD') or '').strip())
+
+
+def _admin_password_matches(given: str) -> bool:
+    expected = (os.getenv('ADMIN_PASSWORD') or '').strip()
+    if not expected:
+        return False
+    a = hashlib.sha256((given or '').encode('utf-8')).digest()
+    b = hashlib.sha256(expected.encode('utf-8')).digest()
+    return hmac.compare_digest(a, b)
+
+
+@app.route('/admin', methods=['GET'])
+def admin_page():
+    return render_template('admin.html')
+
+
+@app.route('/api/admin/login', methods=['POST'])
+def endpoint_admin_login():
+    if not _admin_password_configured():
+        return jsonify({'error': 'Admin is not configured. Set ADMIN_PASSWORD in .env and restart.'}), 503
+    data = request.json or {}
+    pwd = data.get('password') or ''
+    if _admin_password_matches(pwd):
+        session.permanent = True
+        session['admin_authenticated'] = True
+        return jsonify({'message': 'ok'}), 200
+    return jsonify({'error': 'Invalid password'}), 401
+
+
+@app.route('/api/admin/logout', methods=['POST'])
+def endpoint_admin_logout():
+    session.pop('admin_authenticated', None)
+    return jsonify({'message': 'logged out'}), 200
+
+
+@app.route('/api/admin/overview', methods=['GET'])
+def endpoint_admin_overview():
+    if not _admin_password_configured():
+        return jsonify({'error': 'Admin not configured'}), 503
+    if not session.get('admin_authenticated'):
+        return jsonify({'error': 'Login required'}), 401
+    return jsonify({
+        'transactions': list_transaction_history(300),
+        'users': list_users_admin(500),
+    }), 200
+
 
 def send_telegram_message(chat_id: str, message: str) -> None:
     """Send a message via Telegram bot."""
