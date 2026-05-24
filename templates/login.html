@@ -3,18 +3,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login — Telebirr 3FA</title>
+    <title>Login — telebirr secure demo</title>
     <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
     <div class="container">
         <div class="card">
-            <div class="logo">📱 Telebirr 3FA</div>
-            <p class="subtitle">PIN verified first — OTP is sent to Telegram only (check your bot chat)</p>
+            <div class="logo">📱 telebirr</div>
+            <p class="subtitle">Enter your PIN first, then confirm with a Telegram OTP.</p>
             <h1>Secure login</h1>
             
             <div id="login-form">
-                <form onsubmit="handleLogin(event)">
+                <form onsubmit="handleLogin(event)" autocomplete="off">
                     <div class="form-group">
                         <label>Username</label>
                         <input type="text" id="username" placeholder="demo_user" required>
@@ -28,14 +28,21 @@
                     <input type="hidden" id="device_id">
                     <button type="submit" class="btn-primary">Step 1: Check PIN &amp; send OTP</button>
                 </form>
+                <p style="margin-top: 12px; font-size: 0.95rem;">
+                    Not linked to Telegram yet? <a href="/telegram">Link your account first</a> so OTPs can be delivered.
+                </p>
             </div>
 
             <div id="otp-form" style="display: none;">
-                <p class="info">✓ Open Telegram <strong>@Kahsuberhebot</strong> (or your linked chat) and enter the code we sent. It is <strong>not</strong> shown on this page.</p>
+                <p class="info">✓ Open Telegram <strong>@{{ telegram_bot_username }}</strong> (or your linked chat) and enter the code we sent. It is <strong>not</strong> shown on this page.</p>
                 <form onsubmit="handleOtpVerification(event)">
                     <div class="form-group">
                         <label>OTP Code</label>
                         <input type="text" id="otp" placeholder="Enter 6-digit code" maxlength="6" required>
+                    </div>
+                    <div class="form-group">
+                        <label>PIN (re-enter)</label>
+                        <input type="password" id="otp-password" placeholder="Re-enter your PIN" required>
                     </div>
                     <button type="submit" class="btn-primary">Step 2: Verify OTP</button>
                 </form>
@@ -49,12 +56,13 @@
             <p class="inline-links">New here? <a href="/signup">Create an account</a></p>
 
             <div id="error-message" style="display: none;" class="error-box"></div>
+            <div id="error-link" style="display: none; margin-top: 12px; font-size: 0.95rem; color: #333;"></div>
 
             <footer class="app-footer">
                 <nav>
                     <a href="/signup">Sign up</a> · <a href="/forgot-password">Forgot password</a> · <a href="/telegram">Telegram</a> · <a href="/admin">Admin</a>
                 </nav>
-                <p class="footer-note">Academic prototype — not for real money or production</p>
+                <p class="footer-note">Demo version for presentation; not for real payments.</p>
             </footer>
         </div>
     </div>
@@ -88,12 +96,18 @@
                     document.getElementById('login-form').style.display = 'none';
                     document.getElementById('otp-form').style.display = 'block';
                     document.getElementById('error-message').style.display = 'none';
+                    // DO NOT store plaintext password in sessionStorage. Keep only session state.
                     sessionStorage.setItem('username', username);
-                    sessionStorage.setItem('password', password);
+                    sessionStorage.setItem('awaiting_otp', '1');
                     sessionStorage.setItem('device_id', device_id);
                     localStorage.setItem('device_id', device_id);
                 } else {
-                    showError(otpData.error || 'Failed to request OTP');
+                    if (otpData.error && otpData.error.toLowerCase().includes('telegram is not linked')) {
+                        showError('Telegram is not linked for this account. Please link your Telegram first.');
+                        showLink('Go to Telegram setup', '/telegram');
+                    } else {
+                        showError(otpData.error || 'Failed to request OTP');
+                    }
                 }
             } catch (err) {
                 showError('Error: ' + err.message);
@@ -104,7 +118,7 @@
             event.preventDefault();
             const otp = document.getElementById('otp').value;
             const username = sessionStorage.getItem('username');
-            const password = sessionStorage.getItem('password');
+            const password = document.getElementById('otp-password').value; // re-entered PIN
             const device_id = sessionStorage.getItem('device_id');
 
             try {
@@ -124,6 +138,9 @@
                     sessionStorage.setItem('accountPhone', (authData.phone || '').trim());
                     sessionStorage.setItem('accountEmail', (authData.email || '').trim());
                     localStorage.setItem('device_id', device_id);
+                    // Erase transient PIN input and awaiting flag
+                    sessionStorage.removeItem('awaiting_otp');
+                    document.getElementById('otp-password').value = '';
                     
                     document.getElementById('otp-form').style.display = 'none';
                     document.getElementById('success-message').style.display = 'block';
@@ -155,8 +172,17 @@
 
         function showError(message) {
             const errorDiv = document.getElementById('error-message');
+            const errorLink = document.getElementById('error-link');
             errorDiv.textContent = '✗ ' + message;
             errorDiv.style.display = 'block';
+            errorLink.style.display = 'none';
+            errorLink.innerHTML = '';
+        }
+
+        function showLink(text, href) {
+            const errorLink = document.getElementById('error-link');
+            errorLink.innerHTML = `<a href="${href}">${text}</a>`;
+            errorLink.style.display = 'block';
         }
     </script>
 </body>

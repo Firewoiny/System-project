@@ -52,7 +52,7 @@ def send_otp_to_telegram(
     if token and requests:
         if not effective:
             return {
-                'status': 'simulated',
+                'status': 'error',
                 'message': (
                     'No Telegram chat target: link your account at /telegram or set TELEGRAM_CHAT_ID in .env '
                     '(numeric id from @userinfobot). OTP is not returned to the browser unless EXPOSE_OTP_IN_RESPONSE=1.'

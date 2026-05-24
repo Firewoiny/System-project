@@ -1,10 +1,10 @@
-# Demo Flow: 3FA Telebirr Prototype
+# Demo Flow: telebirr 3-Factor Authentication Demo
 
-All HTTP routes below use the **`/api/`** prefix. Replace port **`5000`** with your `PORT` from `.env` if different.
+All HTTP routes below use the **`/api/`** prefix. Use the same `PORT` from `.env` if it is different from `5000`.
 
-## 0. Environment
+## 0. Setup
 
-Copy `.env.example` to `.env` and set at least `JWT_SECRET`, `FERNET_KEY`, and (for Telegram delivery) `TELEGRAM_BOT_TOKEN`. Optional: `TELEGRAM_CHAT_ID`, `ADMIN_PASSWORD`, `TELEGRAM_BOT_USERNAME` (e.g. `Kahsuberhebot`).
+Copy `.env.example` to `.env` and set at least `JWT_SECRET`, `FERNET_KEY`, and (for Telegram delivery) `TELEGRAM_BOT_TOKEN`. Optional values are `TELEGRAM_CHAT_ID`, `ADMIN_PASSWORD`, and `TELEGRAM_BOT_USERNAME` (for example `Kahsuberhebot`).
 
 ```bash
 ./venv/bin/python app.py

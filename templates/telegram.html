@@ -3,14 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Telegram — Telebirr 3FA</title>
+    <title>Telegram — telebirr secure demo</title>
     <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
     <div class="container">
         <div class="card">
-            <div class="logo">📱 Telebirr 3FA</div>
-            <p class="subtitle">Connect your Telegram so OTPs go to your phone — not the web page</p>
+            <div class="logo">📱 telebirr</div>
+            <p class="subtitle">Link your Telegram so OTPs arrive on your device, not in the browser.</p>
             <h1>Telegram</h1>
 
             <div id="link-status" class="status-section">
@@ -37,7 +37,7 @@
                 <ol style="font-size: 0.875rem; margin: 8px 0 14px 18px; line-height: 1.55;">
                     <li>Open <a href="https://t.me/userinfobot" target="_blank" rel="noopener"><strong>@userinfobot</strong></a> in Telegram and tap <strong>Start</strong>.</li>
                     <li>Copy the line that shows <strong>Id:</strong> (digits only, sometimes negative for groups — use your personal Id).</li>
-                    <li>Paste it here and tap <strong>Link</strong>. You should get a confirmation message from <strong>@Kahsuberhebot</strong> if your bot token is in <code>.env</code>.</li>
+                    <li>Paste it here and tap <strong>Link</strong>. You should get a confirmation message from <strong>@{{ telegram_bot_username }}</strong> if your bot token is configured in <code>.env</code>.</li>
                 </ol>
                 <div class="form-group">
                     <label>Your Telegram numeric Id</label>
@@ -71,7 +71,7 @@
                 <nav>
                     <a href="/login">Login</a> · <a href="/signup">Sign up</a> · <a href="/forgot-password">Forgot password</a> · <a href="/admin">Admin</a>
                 </nav>
-                <p class="footer-note">Academic prototype — not for real money or production</p>
+                <p class="footer-note">Demo version for presentation; not for real payments.</p>
             </footer>
         </div>
     </div>

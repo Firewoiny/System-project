@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Link Telegram — telebirr secure demo</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <div class="logo">📱 telebirr</div>
+            <p class="subtitle">Link your Telegram account to receive OTPs.</p>
+            <h1>Link Telegram Now</h1>
+
+            <div id="status-section" class="status-section">
+                <h3>Account</h3>
+                <p><strong>Username:</strong> <span id="username-display">—</span></p>
+            </div>
+
+            <div id="awaiting-section">
+                <div class="info" style="margin-bottom: 20px;">
+                    <strong>Follow these steps:</strong>
+                    <ol style="margin: 10px 0 0 18px; line-height: 1.6;">
+                        <li>Click the button below to open Telegram</li>
+                        <li>Tap the "Start" button in the bot chat</li>
+                        <li>Wait for confirmation (checking every 2 seconds)…</li>
+                    </ol>
+                </div>
+
+                <div id="link-display" style="margin-bottom: 20px;">
+                    <p style="font-size: 0.9rem; color: #666;">Your personal linking URL:</p>
+                    <div class="link-box" id="telegram-link"></div>
+                    <button type="button" class="btn-primary" onclick="openTelegramLink()" style="margin-top: 10px;">
+                        ✈️ Open Telegram Bot
+                    </button>
+                </div>
+
+                <div id="status-spinner" style="text-align: center; padding: 20px;">
+                    <p style="font-size: 1.1rem; color: #333; margin-bottom: 10px;">
+                        ⏳ Waiting for Telegram confirmation…
+                    </p>
+                    <div style="display: inline-block; animation: spin 1s linear infinite;">⟳</div>
+                </div>
+            </div>
+
+            <div id="linked-section" style="display: none;">
+                <div class="success-box">
+                    <p class="success" style="font-size: 1.1rem;">✓ Telegram Linked Successfully!</p>
+                    <p style="margin-top: 10px; font-size: 0.95rem;">
+                        Your account is now linked. OTPs will be sent to your Telegram chat. Redirecting to login…
+                    </p>
+                </div>
+            </div>
+
+            <div id="error-message" style="display: none;" class="error-box"></div>
+
+            <footer class="app-footer" style="margin-top: 40px;">
+                <nav>
+                    <a href="/signup">Sign up</a> · <a href="/login">Login</a> · <a href="/admin">Admin</a>
+                </nav>
+                <p class="footer-note">Demo version for presentation; not for real payments.</p>
+            </footer>
+        </div>
+    </div>
+
+    <style>
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .link-box {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 6px;
+            padding: 12px;
+            word-break: break-all;
+            font-size: 0.85rem;
+            font-family: monospace;
+        }
+    </style>
+
+    <script>
+        let pollingInterval = null;
+        let pollCount = 0;
+        const MAX_POLLS = 120; // 4 minutes max (120 * 2 seconds)
+
+        async function fetchLinkToken() {
+            const params = new URLSearchParams(window.location.search);
+            const username = params.get('username');
+            if (!username) {
+                showError('Username not provided. Please sign up again.');
+                return null;
+            }
+            document.getElementById('username-display').textContent = username;
+            return username;
+        }
+
+        async function getInitialLink() {
+            const username = await fetchLinkToken();
+            if (!username) return;
+
+            try {
+                // Fetch the link token from backend
+                const response = await fetch(`/api/telegram/generate-link-token?username=${encodeURIComponent(username)}`);
+                if (response.ok) {
+                    const data = await response.json();
+                    const bot_u = '{{ telegram_bot_username }}';
+                    const link = `https://t.me/${bot_u}?start=${data.token}`;
+                    document.getElementById('telegram-link').textContent = link;
+                    startPolling(username);
+                } else {
+                    const error = await response.json();
+                    showError(error.error || 'Failed to generate link token');
+                }
+            } catch (err) {
+                showError('Error: ' + err.message);
+            }
+        }
+
+        function openTelegramLink() {
+            const linkText = document.getElementById('telegram-link').textContent;
+            if (linkText) {
+                window.open(linkText, '_blank');
+            }
+        }
+
+        function startPolling(username) {
+            pollingInterval = setInterval(() => {
+                checkLinkStatus(username);
+            }, 2000); // Poll every 2 seconds
+        }
+
+        async function checkLinkStatus(username) {
+            pollCount++;
+            try {
+                const response = await fetch(`/api/telegram/link-status?username=${encodeURIComponent(username)}`);
+                if (response.ok) {
+                    const data = await response.json();
+                    if (data.linked) {
+                        // Linking complete!
+                        clearInterval(pollingInterval);
+                        document.getElementById('awaiting-section').style.display = 'none';
+                        document.getElementById('linked-section').style.display = 'block';
+                        setTimeout(() => {
+                            window.location.href = '/login';
+                        }, 2000);
+                    }
+                }
+            } catch (err) {
+                console.error('Polling error:', err);
+            }
+
+            // Timeout after 4 minutes
+            if (pollCount > MAX_POLLS) {
+                clearInterval(pollingInterval);
+                showError(
+                    'Linking timed out. Make sure you: 1) clicked the bot link, 2) tapped "Start" in Telegram. ' +
+                    'Go back and try again.'
+                );
+            }
+        }
+
+        function showError(message) {
+            const errorDiv = document.getElementById('error-message');
+            errorDiv.textContent = '✗ ' + message;
+            errorDiv.style.display = 'block';
+            document.getElementById('awaiting-section').style.display = 'none';
+            clearInterval(pollingInterval);
+        }
+
+        document.addEventListener('DOMContentLoaded', getInitialLink);
+    </script>
+</body>
+</html>

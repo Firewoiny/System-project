@@ -1,7 +1,7 @@
-# SEC-PRJ-7F_25: Triple Factor Authentication for Social Media
+# SEC-PRJ-7F_25: telebirr 3-Factor Authentication Demo
 
 ## Project Title
-Triple Factor Authentication for Social Media: Implementing OTP, Cryptotools, and JWT for Secure Telebirr Transactions
+Telebirr 3-Factor Authentication Demo: OTP, cryptography, and JWT for secure payment flows
 
 ## Student Details
 - Name: [Redacted]
@@ -9,10 +9,10 @@ Triple Factor Authentication for Social Media: Implementing OTP, Cryptotools, an
 - Email: [Redacted]
 
 ## Short Description
-This project designs a Triple Factor Authentication (3FA) system to secure mobile payments like Telebirr. The goal is to add a third security layer through social media OTPs and cryptographic tools, while using JWTs to tie transactions to an authorized device.
+This project implements a three-factor authentication prototype for mobile payment accounts like Telebirr. It combines a PIN, Telegram OTP delivery, and a device-bound JWT session to protect both login and transaction approval.
 
 ## Motivation
-During a visit to Ethiopia, I saw how widely used Telebirr is and how risky it can be when only a phone and password protect an account. If an attacker steals the phone and knows the PIN, they can easily access funds. I want to demonstrate how a social media OTP and device-bound JWT can reduce this risk.
+I saw how widely used Telebirr is in Ethiopia and how vulnerable an account can become when only a PIN and phone are required. This project demonstrates a stronger login flow by adding Telegram OTP and device binding to reduce theft and unauthorized transactions.
 
 ## Step-by-Step Technical Implementation
 
@@ -58,6 +58,9 @@ During a visit to Ethiopia, I saw how widely used Telebirr is and how risky it c
    TELEGRAM_CHAT_ID=your_chat_id_or_user_id
    ```
    The prototype will simulate Telegram delivery if these are not provided.
+   
+   **For actual OTP delivery, see the "Telegram Setup" section below.**
+
 6. Start the app:
    ```bash
    ./venv/bin/python app.py
@@ -119,21 +122,74 @@ Currently simplified for prototype:
 - `/` or `/signup` - User registration
 - `/login` - User login with 2FA
 - `/transaction` - Secure transaction page with additional OTP
+- `/telegram` - Link Telegram chat ID to account
 - `/admin` - Admin audit: **DB totals**, **Telegram/OTP policy flags**, user list (email/phone/Telegram), **completed transaction history** (set `ADMIN_PASSWORD` in `.env`, restart)
+
+## Telegram Setup
+
+### What is `@userinfobot`?
+`@userinfobot` is an official Telegram bot that reveals your personal Telegram numeric chat ID. This ID is required for the app to send you OTPs via Telegram.
+
+### How to get your Telegram chat ID (for end users)
+1. Open Telegram
+2. Search for and chat with **`@userinfobot`**
+3. Send `/start`
+4. The bot will reply with your numeric chat ID (example: `2312415998`)
+5. Copy that number
+6. Paste it into the app at `/telegram` or via `POST /api/telegram/link-chat-id`
+
+### How to set up the Telegram bot (for administrators/developers)
+
+**Step 1: Create a Telegram bot**
+1. Chat with **`@BotFather`** on Telegram
+2. Send `/newbot`
+3. Follow the prompts to name your bot
+4. BotFather will give you a `TELEGRAM_BOT_TOKEN` (example: `123456789:ABCDEFGHijklmnopqrstuvwxyz...`)
+
+**Step 2: Set environment variables in `.env`**
+```bash
+TELEGRAM_BOT_TOKEN=123456789:ABCDEFGHijklmnopqrstuvwxyz...
+TELEGRAM_BOT_USERNAME=your_bot_username
+ALLOW_TELEGRAM_CHAT_ID_FALLBACK=1
+EXPOSE_OTP_IN_RESPONSE=1  # Only for development/testing
+```
+
+**Step 3: Users link their chat ID**
+- Users get their numeric chat ID from `@userinfobot`
+- Users link it at `/telegram` on the web, or via API:
+  ```bash
+  curl -X POST http://localhost:5001/api/telegram/link-chat-id \
+    -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+    -H "Content-Type: application/json" \
+    -d '{"chat_id":"2312415998"}'
+  ```
+- Once linked, OTPs are sent to that chat
+
+**Step 4: Production deployment**
+- Disable `EXPOSE_OTP_IN_RESPONSE=1` so OTPs are not visible in API responses
+- Set `TELEGRAM_BOT_TOKEN` via secure environment variables or secrets management
+- Ensure the bot has permission to send messages in personal chats
+
+### Troubleshooting Telegram delivery
+- **"No Telegram chat target"**: User hasn't linked a Telegram chat ID yet. Link at `/telegram`.
+- **Telegram API error 400 "chat not found"**: The chat ID doesn't exist or the bot can't reach it.
+- **OTP not appearing in Telegram**: Check that the bot token is valid and the chat ID is numeric (from `@userinfobot`).
+- **In development**: Set `EXPOSE_OTP_IN_RESPONSE=1` in `.env` to see OTPs in API responses while testing.
 
 ## API Endpoints
 
 - `POST /api/signup` - Create new user account (`username`, `email`, `phone`, `password`)
-- `POST /api/request-otp` - After correct PIN: request login OTP (body: `username`, `password`, `device_id`)
+- `POST /api/request-otp` - After correct PIN: request login OTP (body: `username`, `password`, `device_id`). **Requires Telegram to be linked.**
 - `POST /api/auth-token` - Complete authentication (password + OTP)
 - `POST /api/request-transaction-otp` - Request OTP for transaction
 - `POST /api/secure-transaction` - Process secure transaction
-- `POST /api/telegram/link-chat-id` - Link Telegram using numeric `chat_id` from @userinfobot (requires JWT)
+- `POST /api/telegram/link-chat-id` - Link Telegram using numeric `chat_id` from @userinfobot (requires JWT or username/password/device_id)
+- `GET /api/telegram/status` - Check Telegram linking status (requires JWT)
 - `POST /api/admin/login` / `POST /api/admin/logout` / `GET /api/admin/overview` - Admin session; overview includes `totals`, `system` (Telegram/OTP flags), `users`, `transactions` (requires `ADMIN_PASSWORD`)
 
 ## Notes
 - This is a prototype: use a secure database, a real OTP gateway, and proper secret management for production.
 - The Telebirr payment flow is simulated in this prototype via `telebirr_simulator.py`.
-- Telegram OTP delivery is also currently simulated unless you provide a valid Telegram bot token and chat ID.
+- Telegram OTP delivery requires a valid Telegram bot token and linked user chat IDs. Without these, OTP delivery is simulated.
 - **OTP privacy:** By default the web UI and JSON APIs **do not** show the OTP (only Telegram delivery). For broken Telegram during local dev, set `EXPOSE_OTP_IN_RESPONSE=1` temporarily — never ship that in production.
 - Device binding with JWT adds a strong protection layer by ensuring the token only works on the authorized device.

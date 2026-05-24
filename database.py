@@ -281,6 +281,26 @@ def list_transaction_history(limit: int = 200) -> List[Dict[str, Any]]:
     return rows
 
 
+def list_transactions_for_user(username: str, limit: int = 50) -> List[Dict[str, Any]]:
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    cursor.execute(
+        '''
+        SELECT id, username, transaction_id, amount, total_amount, fee, receiver,
+               recipient_name, purpose, transaction_type, status, created_at
+        FROM transactions
+        WHERE username = ?
+        ORDER BY id DESC
+        LIMIT ?
+        ''',
+        (username, limit),
+    )
+    rows = [dict(r) for r in cursor.fetchall()]
+    conn.close()
+    return rows
+
+
 def count_users_total() -> int:
     try:
         conn = sqlite3.connect(DB_PATH)

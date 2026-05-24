@@ -3,17 +3,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sign up — Telebirr 3FA</title>
+    <title>Sign up — telebirr secure demo</title>
     <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
     <div class="container">
         <div class="card">
-            <div class="logo">📱 Telebirr 3FA</div>
-            <p class="subtitle">Triple-factor prototype: PIN · Telegram OTP · device-bound session</p>
+            <div class="logo">📱 telebirr</div>
+            <p class="subtitle">Create an account with PIN, phone, and Telegram OTP.</p>
             <h1>Create account</h1>
             
-            <form onsubmit="handleSignup(event)">
+            <form onsubmit="handleSignup(event)" autocomplete="off">
                 <div class="form-group">
                     <label>Username</label>
                     <input type="text" id="username" placeholder="Choose a username" required>
@@ -23,9 +23,9 @@
                     <input type="text" id="email" inputmode="email" autocomplete="email" placeholder="you@example.com" required>
                 </div>
                 <div class="form-group">
-                    <label>Your phone (Telebirr / SMS identity)</label>
+                    <label>Your phone number</label>
                     <input type="tel" id="phone" inputmode="tel" autocomplete="tel" placeholder="+251 9xx xxx xxx" required>
-                    <small>Used on your account and in Telegram OTP messages (digits only checked, ≥9).</small>
+                    <small>Used to verify your account and in Telegram OTP messages.</small>
                 </div>
                 <div class="form-group">
                     <label>Password (PIN)</label>
@@ -38,14 +38,15 @@
 
             <div id="error-message" style="display: none;" class="error-box"></div>
             <div id="success-message" style="display: none;" class="success-box">
-                ✓ Account created successfully! <a href="/login">Login now</a>
+                ✓ Account created successfully! Redirecting to Telegram setup...<br>
+                If you are not redirected, <a href="/telegram">click here to link Telegram</a>.
             </div>
 
             <footer class="app-footer">
                 <nav>
                     <a href="/login">Login</a> · <a href="/forgot-password">Forgot password</a> · <a href="/telegram">Telegram</a> · <a href="/admin">Admin</a>
                 </nav>
-                <p class="footer-note">Academic prototype — not for real money or production</p>
+                <p class="footer-note">Demo version for presentation; not for real payments.</p>
             </footer>
         </div>
     </div>
@@ -69,10 +70,11 @@
                 if (response.ok) {
                     document.getElementById('error-message').style.display = 'none';
                     const successMessage = document.getElementById('success-message');
-                    successMessage.textContent = '✓ Account created successfully! Redirecting to login...';
+                    successMessage.textContent = '✓ Account created successfully! Redirecting to Telegram setup...';
                     successMessage.style.display = 'block';
+                    const username = document.getElementById('username').value.trim();
                     setTimeout(() => {
-                        window.location.href = '/login';
+                        window.location.href = `/telegram-link?username=${encodeURIComponent(username)}`;
                     }, 1400);
                 } else {
                     showError(result.error || 'Signup failed');
